@@ -81,17 +81,6 @@ class ListingCard extends StatelessWidget {
       ),
     );
   }
-      height: double.infinity,
-      placeholder: (_, __) => Container(
-        color: Colors.grey.shade200,
-        child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
-      ),
-      errorWidget: (_, __, ___) => Container(
-        color: AppColors.primaryContainer,
-        child: const Icon(Icons.broken_image_rounded, color: AppColors.primary, size: 36),
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
