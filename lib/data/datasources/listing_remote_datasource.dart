@@ -36,37 +36,7 @@ class ListingRemoteDataSourceImpl implements ListingRemoteDataSource {
   })  : _firestore = firestore ?? FirebaseFirestore.instance,
         _geoHasher = GeoHasher();
 
-  Future<File> _compressImage(File file) async {
-    try {
-      if (!file.existsSync() || file.lengthSync() == 0) {
-        return file;
-      }
 
-      final bytes = await file.readAsBytes();
-      if (bytes.isEmpty) {
-        return file;
-      }
-
-      final result = await FlutterImageCompress.compressWithList(
-        bytes,
-        quality: 75,
-        minWidth: 800,
-        minHeight: 800,
-      );
-
-      if (result.isNotEmpty) {
-        final tempDir = Directory.systemTemp;
-        final tempFile = File('${tempDir.path}/img_${DateTime.now().microsecondsSinceEpoch}.jpg');
-        await tempFile.writeAsBytes(result);
-        if (tempFile.existsSync() && tempFile.lengthSync() > 0) {
-          return tempFile;
-        }
-      }
-      return file;
-    } catch (_) {
-      return file;
-    }
-  }
 
   String _getDefaultCategoryImage(String category) {
     switch (category) {
