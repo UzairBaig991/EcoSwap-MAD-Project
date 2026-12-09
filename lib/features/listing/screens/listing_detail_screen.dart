@@ -80,11 +80,6 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
       ),
     );
   }
-        color: AppColors.primaryContainer,
-        child: const Icon(Icons.broken_image_rounded, color: AppColors.primary, size: 48),
-      ),
-    );
-  }
 
   void _shareListing(ListingModel item) {
     Share.share(
