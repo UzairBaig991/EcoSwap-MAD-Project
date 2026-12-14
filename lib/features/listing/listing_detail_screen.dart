@@ -447,7 +447,7 @@ class _Details extends ConsumerWidget {
           const SizedBox(height: 22),
           Text('Description', style: theme.textTheme.titleMedium),
           const SizedBox(height: 8),
-          Text(
+          _ExpandableText(
             listing.description.isEmpty ? 'No description provided.' : listing.description,
             style: theme.textTheme.bodyLarge?.copyWith(height: 1.55),
           ),
@@ -459,6 +459,60 @@ class _Details extends ConsumerWidget {
           _OwnerCard(listing: listing, isOwner: isOwner),
         ],
       ),
+    );
+  }
+}
+
+/// Long descriptions are shortened with a "Read more" toggle.
+class _ExpandableText extends StatefulWidget {
+  final String text;
+  final TextStyle? style;
+  const _ExpandableText(this.text, {this.style});
+
+  @override
+  State<_ExpandableText> createState() => _ExpandableTextState();
+}
+
+class _ExpandableTextState extends State<_ExpandableText> {
+  static const _maxLines = 6;
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          text: TextSpan(text: widget.text, style: widget.style),
+          maxLines: _maxLines,
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout(maxWidth: constraints.maxWidth);
+        final overflows = painter.didExceedMaxLines;
+        painter.dispose();
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AnimatedSize(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: Text(
+                widget.text,
+                style: widget.style,
+                maxLines: _expanded ? null : _maxLines,
+                overflow: _expanded ? TextOverflow.visible : TextOverflow.fade,
+              ),
+            ),
+            if (overflows)
+              TextButton(
+                style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 36)),
+                onPressed: () => setState(() => _expanded = !_expanded),
+                child: Text(_expanded ? 'Show less' : 'Read more'),
+              ),
+          ],
+        );
+      },
     );
   }
 }

@@ -213,39 +213,90 @@ class _ListingBanner extends ConsumerWidget {
   }
 }
 
-class _MessageList extends StatelessWidget {
+class _MessageList extends StatefulWidget {
   final List<MessageModel> messages;
   final String myUid;
 
   const _MessageList({required this.messages, required this.myUid});
 
   @override
-  Widget build(BuildContext context) {
-    // Reversed list keeps the view pinned to the newest message.
-    final reversed = messages.reversed.toList();
-    return ListView.builder(
-      reverse: true,
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      itemCount: reversed.length,
-      itemBuilder: (context, i) {
-        final msg = reversed[i];
-        final older = i + 1 < reversed.length ? reversed[i + 1] : null;
-        final newer = i > 0 ? reversed[i - 1] : null;
-        final showDay = older == null || !_sameDay(older.createdAt, msg.createdAt);
-        final groupedWithNewer =
-            newer != null && newer.senderId == msg.senderId && _sameDay(newer.createdAt, msg.createdAt);
+  State<_MessageList> createState() => _MessageListState();
+}
 
-        return Column(
-          children: [
-            if (showDay) _DayChip(date: msg.createdAt),
-            _Bubble(message: msg, mine: msg.senderId == myUid, tail: !groupedWithNewer),
-          ],
-        );
-      },
-    );
+class _MessageListState extends State<_MessageList> {
+  final _scroll = ScrollController();
+  bool _showJump = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(() {
+      final show = _scroll.offset > 400;
+      if (show != _showJump) setState(() => _showJump = show);
+    });
   }
 
-  static bool _sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Reversed list keeps the view pinned to the newest message.
+    final reversed = widget.messages.reversed.toList();
+    return Stack(
+      children: [
+        ListView.builder(
+          controller: _scroll,
+          reverse: true,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          itemCount: reversed.length,
+          itemBuilder: (context, i) {
+            final msg = reversed[i];
+            final older = i + 1 < reversed.length ? reversed[i + 1] : null;
+            final newer = i > 0 ? reversed[i - 1] : null;
+            final showDay = older == null || !_DateHelpers.sameDay(older.createdAt, msg.createdAt);
+            final groupedWithNewer =
+                newer != null &&
+                newer.senderId == msg.senderId &&
+                _DateHelpers.sameDay(newer.createdAt, msg.createdAt);
+
+            return Column(
+              children: [
+                if (showDay) _DayChip(date: msg.createdAt),
+                _Bubble(message: msg, mine: msg.senderId == widget.myUid, tail: !groupedWithNewer),
+              ],
+            );
+          },
+        ),
+        Positioned(
+          right: 14,
+          bottom: 12,
+          child: AnimatedScale(
+            scale: _showJump ? 1 : 0,
+            duration: const Duration(milliseconds: 180),
+            child: FloatingActionButton.small(
+              heroTag: null,
+              tooltip: 'Jump to latest',
+              onPressed: () => _scroll.animateTo(
+                0,
+                duration: const Duration(milliseconds: 350),
+                curve: Curves.easeOutCubic,
+              ),
+              child: const Icon(Icons.keyboard_arrow_down_rounded),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DateHelpers {
+  static bool sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
 }
 
 class _DayChip extends StatelessWidget {
@@ -405,11 +456,15 @@ class _Composer extends StatelessWidget {
                 controller: controller,
                 minLines: 1,
                 maxLines: 5,
+                // Matches the 2000 character limit in firestore.rules.
+                maxLength: 2000,
+                maxLengthEnforcement: MaxLengthEnforcement.enforced,
                 textCapitalization: TextCapitalization.sentences,
                 textInputAction: TextInputAction.send,
                 onSubmitted: (_) => onSend(),
                 decoration: InputDecoration(
                   hintText: 'Write a message…',
+                  counterText: '',
                   filled: true,
                   fillColor: scheme.surfaceContainerHighest,
                   contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
