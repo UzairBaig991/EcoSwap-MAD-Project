@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +10,7 @@ import '../utils/formatters.dart';
 import '../utils/ui_helpers.dart';
 import 'app_image.dart';
 import 'badges.dart';
+import 'pressable.dart';
 
 class ListingCard extends ConsumerWidget {
   final ListingModel listing;
@@ -23,29 +25,69 @@ class ListingCard extends ConsumerWidget {
     final isMine = ref.watch(currentUidProvider) == listing.ownerId;
     final category = AppConstants.categoryOf(listing.category);
 
-    return GestureDetector(
+    final semantic = [
+      listing.title,
+      listing.type == AppConstants.typePaid && listing.price != null
+          ? Fmt.price(listing.price)
+          : AppConstants.typeLabel(listing.type),
+      if (!listing.isActive) listing.isReserved ? 'reserved' : 'swapped',
+      if (listing.address.isNotEmpty) listing.address,
+    ].join(', ');
+
+    return Pressable(
+      semanticLabel: semantic,
       onTap: () => context.push('/listing/${listing.id}'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(18),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  AppImage(listing.coverImage, cacheWidth: 500, placeholderIcon: category.icon),
-                  if (listing.isCompleted || listing.isReserved)
-                    Container(color: Colors.black.withValues(alpha: 0.25)),
-                  Positioned(
-                    left: 8,
-                    top: 8,
-                    child: TypeBadge(type: listing.type, price: listing.price),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(18),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: theme.brightness == Brightness.dark ? 0.3 : 0.08),
+                    blurRadius: 14,
+                    offset: const Offset(0, 6),
                   ),
-                  Positioned(left: 8, bottom: 8, child: StatusBadge(status: listing.status)),
-                  if (showFavorite && !isMine)
-                    Positioned(right: 6, top: 6, child: FavoriteButton(listing: listing, compact: true)),
                 ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(18),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    AppImage(listing.coverImage, cacheWidth: 500, placeholderIcon: category.icon),
+                    // Soft gradient so the badges stay readable on bright photos.
+                    const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Color(0x33000000),
+                            Color(0x00000000),
+                            Color(0x00000000),
+                            Color(0x40000000),
+                          ],
+                          stops: [0, 0.3, 0.7, 1],
+                        ),
+                      ),
+                    ),
+                    if (listing.isCompleted || listing.isReserved)
+                      Container(color: Colors.black.withValues(alpha: 0.25)),
+                    Positioned(
+                      left: 8,
+                      top: 8,
+                      child: TypeBadge(type: listing.type, price: listing.price),
+                    ),
+                    Positioned(left: 8, bottom: 8, child: StatusBadge(status: listing.status)),
+                    if (listing.images.length > 1)
+                      Positioned(right: 8, bottom: 8, child: _PhotoCount(count: listing.images.length)),
+                    if (showFavorite && !isMine)
+                      Positioned(right: 6, top: 6, child: FavoriteButton(listing: listing, compact: true)),
+                  ],
+                ),
               ),
             ),
           ),
@@ -74,6 +116,51 @@ class ListingCard extends ConsumerWidget {
               ),
             ],
           ),
+          const SizedBox(height: 3),
+          Row(
+            children: [
+              Icon(Icons.eco_rounded, size: 13, color: scheme.primary),
+              const SizedBox(width: 3),
+              Expanded(
+                child: Text(
+                  'Saves ~${Fmt.co2(listing.impactKg)} CO₂',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PhotoCount extends StatelessWidget {
+  final int count;
+  const _PhotoCount({required this.count});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.photo_library_outlined, size: 12, color: Colors.white),
+          const SizedBox(width: 3),
+          Text(
+            '$count',
+            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
+          ),
         ],
       ),
     );
@@ -93,9 +180,16 @@ class FavoriteButton extends ConsumerWidget {
     Future<void> toggle() async {
       final uid = ref.read(currentUidProvider);
       if (uid == null) return;
+      HapticFeedback.lightImpact();
       try {
         await ref.read(favoritesRepositoryProvider).setFavorite(uid, listing.id, !isFav);
-        if (context.mounted && !isFav) showSnack(context, 'Saved to your favourites');
+        if (context.mounted) {
+          showSnack(
+            context,
+            isFav ? 'Removed from saved' : 'Saved to your favourites',
+            icon: isFav ? Icons.heart_broken_rounded : Icons.favorite_rounded,
+          );
+        }
       } catch (e) {
         if (context.mounted) showError(context, e);
       }
@@ -118,10 +212,13 @@ class FavoriteButton extends ConsumerWidget {
     return Material(
       color: Colors.white.withValues(alpha: 0.92),
       shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: toggle,
-        child: Padding(padding: const EdgeInsets.all(7), child: icon),
+      child: Tooltip(
+        message: isFav ? 'Remove from saved' : 'Save',
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: toggle,
+          child: Padding(padding: const EdgeInsets.all(7), child: icon),
+        ),
       ),
     );
   }

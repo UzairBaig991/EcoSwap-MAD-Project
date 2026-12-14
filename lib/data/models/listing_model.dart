@@ -113,6 +113,9 @@ class ListingModel {
 
   String? get coverImage => images.isEmpty ? null : images.first;
 
+  /// Estimated kg of CO₂ saved by reusing this item.
+  double get impactKg => carbonSavedEstimate > 0 ? carbonSavedEstimate : AppConstants.co2For(category);
+
   ListingModel copyWith({
     String? title,
     String? description,

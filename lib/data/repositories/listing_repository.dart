@@ -75,9 +75,7 @@ class ListingRepository {
 
   /// Marks the listing as swapped/given away and rewards both people.
   Future<void> completeListing(ListingModel listing, {String? receiverId}) {
-    final co2 = listing.carbonSavedEstimate > 0
-        ? listing.carbonSavedEstimate
-        : AppConstants.co2For(listing.category);
+    final co2 = listing.impactKg;
 
     final reward = {
       'ecoScore': FieldValue.increment(AppConstants.pointsPerSwapCompleted),
