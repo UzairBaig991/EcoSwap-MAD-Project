@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/listing_card.dart';
+import '../../core/widgets/pressable.dart';
 import '../../core/widgets/state_views.dart';
 import '../../core/widgets/user_avatar.dart';
 import '../../data/models/review_model.dart';
@@ -74,7 +75,11 @@ class _ProfileView extends ConsumerWidget {
               delegate: _TabBarDelegate(
                 TabBar(
                   tabs: [
-                    Tab(text: isMe ? 'My items (${listings.value?.length ?? 0})' : 'Items'),
+                    Tab(
+                      text: isMe
+                          ? 'My items (${listings.value?.length ?? 0})'
+                          : 'Items (${listings.value?.where((l) => !l.isCompleted).length ?? 0})',
+                    ),
                     Tab(text: 'Reviews (${reviews.value?.length ?? 0})'),
                   ],
                 ),
@@ -104,7 +109,11 @@ class _ProfileView extends ConsumerWidget {
                     padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
                     gridDelegate: listingGridDelegate,
                     itemCount: visible.length,
-                    itemBuilder: (_, i) => ListingCard(listing: visible[i], showFavorite: !isMe),
+                    itemBuilder: (_, i) => FadeSlideIn(
+                      key: ValueKey(visible[i].id),
+                      delay: Duration(milliseconds: 40 * (i % 8)),
+                      child: ListingCard(listing: visible[i], showFavorite: !isMe),
+                    ),
                   );
                 },
               ),
@@ -220,13 +229,35 @@ class _Header extends ConsumerWidget {
                 constraints: const BoxConstraints(maxWidth: 560),
                 child: Row(
                   children: [
-                    _Stat(value: Fmt.compact(user.ecoScore), label: 'Eco points', icon: Icons.bolt_rounded),
-                    _Stat(value: Fmt.co2(user.totalCo2Saved), label: 'CO₂ saved', icon: Icons.eco_rounded),
-                    _Stat(value: '${user.swapsCompleted}', label: 'Swaps', icon: Icons.handshake_outlined),
                     _Stat(
-                      value: rating.count == 0 ? '–' : rating.average.toStringAsFixed(1),
-                      label: 'Rating',
+                      target: user.ecoScore.toDouble(),
+                      format: (v) => Fmt.compact(v.round()),
+                      label: 'Eco points',
+                      icon: Icons.bolt_rounded,
+                      color: AppColors.accent,
+                    ),
+                    _Stat(
+                      target: user.totalCo2Saved,
+                      format: Fmt.co2,
+                      label: 'CO₂ saved',
+                      icon: Icons.eco_rounded,
+                      color: AppColors.primaryLight,
+                    ),
+                    _Stat(
+                      target: user.swapsCompleted.toDouble(),
+                      format: (v) => '${v.round()}',
+                      label: 'Swaps',
+                      icon: Icons.handshake_outlined,
+                      color: AppColors.swap,
+                    ),
+                    _Stat(
+                      target: rating.count == 0 ? null : rating.average,
+                      format: (v) => v.toStringAsFixed(1),
+                      label: rating.count == 0
+                          ? 'Rating'
+                          : '${rating.count} ${rating.count == 1 ? 'review' : 'reviews'}',
                       icon: Icons.star_rounded,
+                      color: const Color(0xFFF5B100),
                     ),
                   ],
                 ),
@@ -241,11 +272,20 @@ class _Header extends ConsumerWidget {
 }
 
 class _Stat extends StatelessWidget {
-  final String value;
+  /// Null shows a dash (e.g. no rating yet).
+  final double? target;
+  final String Function(double) format;
   final String label;
   final IconData icon;
+  final Color color;
 
-  const _Stat({required this.value, required this.label, required this.icon});
+  const _Stat({
+    required this.target,
+    required this.format,
+    required this.label,
+    required this.icon,
+    required this.color,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -261,9 +301,22 @@ class _Stat extends StatelessWidget {
         ),
         child: Column(
           children: [
-            Icon(icon, size: 20, color: theme.colorScheme.primary),
-            const SizedBox(height: 4),
-            FittedBox(child: Text(value, style: theme.textTheme.titleMedium)),
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(color: color.withValues(alpha: 0.14), shape: BoxShape.circle),
+              child: Icon(icon, size: 18, color: color),
+            ),
+            const SizedBox(height: 6),
+            FittedBox(
+              child: target == null
+                  ? Text('–', style: theme.textTheme.titleMedium)
+                  : TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0, end: target),
+                      duration: const Duration(milliseconds: 900),
+                      curve: Curves.easeOutCubic,
+                      builder: (_, v, _) => Text(format(v), style: theme.textTheme.titleMedium),
+                    ),
+            ),
             Text(
               label,
               maxLines: 1,
@@ -277,59 +330,72 @@ class _Stat extends StatelessWidget {
   }
 }
 
-class _ReviewTile extends StatelessWidget {
+class _ReviewTile extends ConsumerWidget {
   final ReviewModel review;
   const _ReviewTile({required this.review});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final author = ref.watch(userProvider(review.fromUserId)).value;
+    final isMine = ref.watch(currentUidProvider) == review.fromUserId;
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                UserAvatar(photoUrl: null, name: review.fromUserName, size: 36),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(review.fromUserName, style: theme.textTheme.titleSmall),
-                      Text(
-                        Fmt.timeAgo(review.createdAt),
-                        style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                      ),
-                    ],
+      child: InkWell(
+        onTap: review.fromUserId.isEmpty
+            ? null
+            : () => isMine ? context.go('/profile') : context.push('/user/${review.fromUserId}'),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  UserAvatar(
+                    photoUrl: author?.photoUrl,
+                    name: author?.displayName ?? review.fromUserName,
+                    size: 36,
                   ),
-                ),
-                Row(
-                  children: List.generate(
-                    5,
-                    (i) => Icon(
-                      i < review.rating ? Icons.star_rounded : Icons.star_outline_rounded,
-                      size: 18,
-                      color: const Color(0xFFF5B100),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(author?.displayName ?? review.fromUserName, style: theme.textTheme.titleSmall),
+                        Text(
+                          Fmt.timeAgo(review.createdAt),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
+                  Row(
+                    children: List.generate(
+                      5,
+                      (i) => Icon(
+                        i < review.rating ? Icons.star_rounded : Icons.star_outline_rounded,
+                        size: 18,
+                        color: const Color(0xFFF5B100),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (review.comment.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text(review.comment, style: theme.textTheme.bodyMedium),
+              ],
+              if (review.listingTitle.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'For: ${review.listingTitle}',
+                  style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.primary),
                 ),
               ],
-            ),
-            if (review.comment.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Text(review.comment, style: theme.textTheme.bodyMedium),
             ],
-            if (review.listingTitle.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                'For: ${review.listingTitle}',
-                style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.primary),
-              ),
-            ],
-          ],
+          ),
         ),
       ),
     );

@@ -1,8 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shimmer/shimmer.dart';
 
 import '../../core/widgets/listing_card.dart';
+import '../../core/widgets/pressable.dart';
 import '../../core/widgets/state_views.dart';
 import '../../data/providers.dart';
 
@@ -14,7 +16,12 @@ class FavoritesScreen extends ConsumerWidget {
     final ids = ref.watch(favoriteIdsProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Saved items')),
+      appBar: AppBar(
+        title: Text(switch (ids.value?.length) {
+          null || 0 => 'Saved items',
+          final n => 'Saved items · $n',
+        }),
+      ),
       body: ids.when(
         loading: () => const LoadingView(),
         error: (e, _) => ErrorView(error: e, onRetry: () => ref.invalidate(favoriteIdsProvider)),
@@ -32,7 +39,11 @@ class FavoritesScreen extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
             gridDelegate: listingGridDelegate,
             itemCount: ids.length,
-            itemBuilder: (context, i) => _SavedItem(listingId: ids[i]),
+            itemBuilder: (context, i) => FadeSlideIn(
+              key: ValueKey(ids[i]),
+              delay: Duration(milliseconds: 40 * (i % 8)),
+              child: _SavedItem(listingId: ids[i]),
+            ),
           );
         },
       ),
@@ -50,10 +61,11 @@ class _SavedItem extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
 
     return listing.when(
-      loading: () => Container(
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(18),
+      loading: () => Shimmer.fromColors(
+        baseColor: scheme.surfaceContainerHighest,
+        highlightColor: scheme.surface,
+        child: Container(
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
         ),
       ),
       error: (_, _) => const SizedBox.shrink(),
@@ -72,7 +84,8 @@ class _SavedItem extends ConsumerWidget {
               Icon(Icons.hide_image_outlined, color: scheme.onSurfaceVariant),
               const SizedBox(height: 8),
               const Text('No longer available', textAlign: TextAlign.center),
-              TextButton(
+              const SizedBox(height: 4),
+              FilledButton.tonal(
                 onPressed: () {
                   final uid = ref.read(currentUidProvider);
                   if (uid != null) {
