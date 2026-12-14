@@ -1,8 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/providers/core_providers.dart';
+import '../../core/utils/formatters.dart';
 import '../../core/utils/ui_helpers.dart';
+import '../../core/widgets/pressable.dart';
+import '../../core/widgets/user_avatar.dart';
 import '../../data/providers.dart';
 import '../auth/widgets/auth_widgets.dart';
 import 'settings_providers.dart';
@@ -16,13 +21,20 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _checkingVerification = false;
+  bool _sendingVerification = false;
 
   Future<void> _resendVerification() async {
+    if (_sendingVerification) return;
+    setState(() => _sendingVerification = true);
     try {
       await ref.read(authRepositoryProvider).resendVerificationEmail();
-      if (mounted) showSnack(context, 'Verification email sent');
+      if (mounted) {
+        showSnack(context, 'Verification email sent. Check your inbox.', icon: Icons.mark_email_read_rounded);
+      }
     } catch (e) {
       if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _sendingVerification = false);
     }
   }
 
@@ -31,6 +43,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     try {
       final verified = await ref.read(authRepositoryProvider).reloadEmailVerified();
       if (mounted) {
+        setState(() {}); // show the new verified badge
         showSnack(
           context,
           verified ? 'Your email is verified' : 'Not verified yet. Check your inbox.',
@@ -45,6 +58,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _resetPassword(String email) async {
+    final ok = await confirmDialog(
+      context,
+      title: 'Change password?',
+      message: 'We will send a secure reset link to $email.',
+      confirmLabel: 'Send link',
+    );
+    if (!ok || !mounted) return;
     try {
       await ref.read(authRepositoryProvider).sendPasswordReset(email);
       if (mounted) showSnack(context, 'Password reset link sent to $email');
@@ -60,14 +80,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       message: 'You can sign back in at any time.',
       confirmLabel: 'Sign out',
     );
-    if (ok) await ref.read(authRepositoryProvider).signOut();
+    if (!ok) return;
+    try {
+      await ref.read(authRepositoryProvider).signOut();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final themeMode = ref.watch(themeModeProvider);
-    final authUser = ref.watch(authStateProvider).value;
+    // Watch sign-in changes, but read the live user so a fresh email
+    // verification (after reload) shows up immediately.
+    final authUser = ref.read(firebaseAuthProvider).currentUser ?? ref.watch(authStateProvider).value;
+    ref.watch(authStateProvider);
+    final profile = ref.watch(currentUserProvider).value;
     final isPasswordAccount = authUser?.providerData.any((p) => p.providerId == 'password') ?? false;
     final email = authUser?.email ?? '';
 
@@ -79,6 +108,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
             children: [
+              if (profile != null)
+                Card(
+                  child: ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    leading: UserAvatar(photoUrl: profile.photoUrl, name: profile.displayName, size: 52),
+                    title: Text(profile.displayName, style: const TextStyle(fontWeight: FontWeight.w800)),
+                    subtitle: Text('${Fmt.compact(profile.ecoScore)} eco points · Edit your profile'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => context.push('/profile/edit'),
+                  ),
+                ),
               const _Section('Appearance'),
               SegmentedButton<ThemeMode>(
                 segments: const [
@@ -112,7 +152,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       subtitle: Text(email.isEmpty ? 'Not set' : email),
                       trailing: isPasswordAccount
                           ? (authUser!.emailVerified
-                                ? const Icon(Icons.verified_rounded, color: Colors.green)
+                                ? Tooltip(
+                                    message: 'Verified',
+                                    child: Icon(Icons.verified_rounded, color: theme.colorScheme.primary),
+                                  )
                                 : null)
                           : const Text('Google'),
                     ),
@@ -122,7 +165,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         leading: const Icon(Icons.mark_email_unread_outlined),
                         title: const Text('Verify your email'),
                         subtitle: const Text('Verified members earn more trust from neighbours.'),
-                        trailing: _checkingVerification
+                        trailing: _checkingVerification || _sendingVerification
                             ? const SizedBox(
                                 width: 20,
                                 height: 20,
@@ -228,7 +271,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       context: context,
       isScrollControlled: true,
       builder: (context) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -237,14 +280,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               Text(title, style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 16),
               for (final (icon, heading, body) in items)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: CircleAvatar(
-                    backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-                    child: Icon(icon, color: Theme.of(context).colorScheme.onPrimaryContainer),
+                FadeSlideIn(
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: CircleAvatar(
+                      backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+                      child: Icon(icon, color: Theme.of(context).colorScheme.onPrimaryContainer),
+                    ),
+                    title: Text(heading, style: const TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: Text(body),
                   ),
-                  title: Text(heading, style: const TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: Text(body),
                 ),
             ],
           ),
