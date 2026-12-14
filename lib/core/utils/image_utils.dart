@@ -21,8 +21,18 @@ class ImageUtils {
   static const int _maxListingPhotoBytes = 170 * 1024;
   static const int _maxAvatarBytes = 60 * 1024;
 
-  static Future<List<Uint8List>> pickListingPhotos({required int limit}) async {
+  /// Whether this device can take a photo with its camera.
+  static bool get supportsCamera =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
+
+  static Future<List<Uint8List>> pickListingPhotos({required int limit, bool camera = false}) async {
     if (limit <= 0) return [];
+    if (camera) {
+      final shot = await _picker.pickImage(source: ImageSource.camera, maxWidth: 1600, maxHeight: 1600);
+      if (shot == null) return [];
+      return [await _compress(await shot.readAsBytes(), maxSide: 1000, maxBytes: _maxListingPhotoBytes)];
+    }
     final files = limit == 1
         ? [await _picker.pickImage(source: ImageSource.gallery, maxWidth: 1600, maxHeight: 1600)]
         : await _picker.pickMultiImage(maxWidth: 1600, maxHeight: 1600, limit: limit);
@@ -34,8 +44,13 @@ class ImageUtils {
     return result;
   }
 
-  static Future<Uint8List?> pickAvatar() async {
-    final file = await _picker.pickImage(source: ImageSource.gallery, maxWidth: 1000, maxHeight: 1000);
+  static Future<Uint8List?> pickAvatar({bool camera = false}) async {
+    final file = await _picker.pickImage(
+      source: camera ? ImageSource.camera : ImageSource.gallery,
+      maxWidth: 1000,
+      maxHeight: 1000,
+      preferredCameraDevice: CameraDevice.front,
+    );
     if (file == null) return null;
     return _compress(await file.readAsBytes(), maxSide: 360, maxBytes: _maxAvatarBytes);
   }
@@ -77,7 +92,8 @@ Uint8List? _compressIsolate(_CompressArgs args) {
         : image;
 
     final jpg = img.encodeJpg(resized, quality: quality);
-    if (jpg.length <= args.maxBytes || (side <= 320 && quality <= 45)) {
+    // Quality stops at 48, so stop once the photo is already small.
+    if (jpg.length <= args.maxBytes || (side <= 320 && quality <= 55)) {
       return Uint8List.fromList(jpg);
     }
     if (quality > 55) {

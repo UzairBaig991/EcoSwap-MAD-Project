@@ -114,3 +114,32 @@ class LoadingButton extends StatelessWidget {
     );
   }
 }
+
+/// Asks whether to use the camera or the gallery. Returns null if dismissed.
+/// Returns false (gallery) straight away where there is no camera.
+Future<bool?> choosePhotoSource(BuildContext context, {required bool cameraAvailable}) {
+  if (!cameraAvailable) return Future.value(false);
+  return showModalBottomSheet<bool>(
+    context: context,
+    builder: (context) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Take a photo'),
+              onTap: () => Navigator.pop(context, true),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choose from gallery'),
+              onTap: () => Navigator.pop(context, false),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}

@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/services.dart';
 
 /// A user-presentable error.
 class AppException implements Exception {
@@ -63,6 +66,22 @@ String friendlyError(Object error) {
         return 'The data is too large or invalid. Try using fewer or smaller photos.';
     }
     return error.message ?? 'Something went wrong (${error.code}).';
+  }
+
+  if (error is PlatformException) {
+    switch (error.code) {
+      case 'camera_access_denied':
+        return 'Camera access is turned off. Allow it for EcoSwap in your phone settings.';
+      case 'photo_access_denied':
+        return 'Photo access is turned off. Allow it for EcoSwap in your phone settings.';
+      case 'no_available_camera':
+        return 'No camera was found on this device.';
+    }
+    return error.message ?? 'Something went wrong on this device (${error.code}).';
+  }
+
+  if (error is TimeoutException) {
+    return 'This is taking too long. Check your internet connection and try again.';
   }
 
   final text = error.toString().replaceFirst('Exception: ', '');

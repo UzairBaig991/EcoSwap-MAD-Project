@@ -80,9 +80,11 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
 
   Future<void> _pickPhoto() async {
     if (_picking) return;
+    final camera = await choosePhotoSource(context, cameraAvailable: ImageUtils.supportsCamera);
+    if (camera == null || !mounted) return;
     setState(() => _picking = true);
     try {
-      final bytes = await ImageUtils.pickAvatar();
+      final bytes = await ImageUtils.pickAvatar(camera: camera);
       if (bytes != null && mounted) {
         setState(() {
           _newPhoto = bytes;

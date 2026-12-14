@@ -133,9 +133,11 @@ class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
   Future<void> _addPhotos() async {
     final remaining = AppConstants.maxListingImages - _photos.length;
     if (remaining <= 0) return;
+    final camera = await choosePhotoSource(context, cameraAvailable: ImageUtils.supportsCamera);
+    if (camera == null || !mounted) return;
     setState(() => _pickingPhotos = true);
     try {
-      final picked = await ImageUtils.pickListingPhotos(limit: remaining);
+      final picked = await ImageUtils.pickListingPhotos(limit: remaining, camera: camera);
       if (mounted) setState(() => _photos.addAll(picked.map(_Photo.picked)));
     } catch (e) {
       if (mounted) showError(context, e);
