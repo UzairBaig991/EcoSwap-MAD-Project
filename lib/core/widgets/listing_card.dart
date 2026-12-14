@@ -168,6 +168,10 @@ class _PhotoCount extends StatelessWidget {
 }
 
 class FavoriteButton extends ConsumerWidget {
+  /// Listings whose saved state is being written, to ignore rapid double taps
+  /// that would otherwise count the same save twice.
+  static final _pending = <String>{};
+
   final ListingModel listing;
   final bool compact;
 
@@ -179,10 +183,15 @@ class FavoriteButton extends ConsumerWidget {
 
     Future<void> toggle() async {
       final uid = ref.read(currentUidProvider);
-      if (uid == null) return;
+      if (uid == null || !_pending.add(listing.id)) return;
       HapticFeedback.lightImpact();
       try {
-        await ref.read(favoritesRepositoryProvider).setFavorite(uid, listing.id, !isFav);
+        // Offline, the write is saved locally and synced later, so don't wait
+        // for the server forever before allowing another tap.
+        await ref
+            .read(favoritesRepositoryProvider)
+            .setFavorite(uid, listing.id, !isFav)
+            .timeout(const Duration(seconds: 4), onTimeout: () {});
         if (context.mounted) {
           showSnack(
             context,
@@ -192,6 +201,8 @@ class FavoriteButton extends ConsumerWidget {
         }
       } catch (e) {
         if (context.mounted) showError(context, e);
+      } finally {
+        _pending.remove(listing.id);
       }
     }
 

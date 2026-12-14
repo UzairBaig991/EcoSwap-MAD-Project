@@ -33,6 +33,15 @@ class FavoritesRepository {
       batch.delete(_col(uid).doc(listingId));
       batch.update(listingRef, {'favoriteCount': FieldValue.increment(-1)});
     }
-    await batch.commit();
+    try {
+      await batch.commit();
+    } on FirebaseException catch (e) {
+      // The listing document is gone entirely: still let the user unsave it.
+      if (!favorite && e.code == 'not-found') {
+        await _col(uid).doc(listingId).delete();
+        return;
+      }
+      rethrow;
+    }
   }
 }

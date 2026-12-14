@@ -23,7 +23,9 @@ class ChatListScreen extends ConsumerWidget {
       body: chats.when(
         loading: () => const LoadingView(),
         error: (e, _) => ErrorView(error: e, onRetry: () => ref.invalidate(chatsProvider)),
-        data: (chats) {
+        data: (all) {
+          // Hide conversations someone opened with you but never wrote in.
+          final chats = all.where((c) => c.lastMessage.isNotEmpty || c.lastMessageSenderId == uid).toList();
           if (chats.isEmpty) {
             return EmptyState(
               icon: Icons.forum_outlined,
@@ -63,6 +65,7 @@ class _ChatTile extends ConsumerWidget {
     final other = ref.watch(userProvider(otherId)).value;
     final name = other?.displayName ?? chat.otherUserName(myUid);
     final unread = chat.unreadFor(myUid);
+    final cover = ref.watch(listingProvider(chat.listingId)).value?.coverImage ?? chat.listingImage;
     final preview = chat.lastMessage.isEmpty
         ? 'Say hello 👋'
         : (chat.lastMessageSenderId == myUid ? 'You: ${chat.lastMessage}' : chat.lastMessage);
@@ -93,7 +96,7 @@ class _ChatTile extends ConsumerWidget {
                         ),
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(7),
-                          child: AppImage(chat.listingImage, width: 24, height: 24, cacheWidth: 80),
+                          child: AppImage(cover, width: 24, height: 24, cacheWidth: 80),
                         ),
                       ),
                     ),
