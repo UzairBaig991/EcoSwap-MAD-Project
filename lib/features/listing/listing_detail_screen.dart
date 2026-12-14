@@ -541,7 +541,7 @@ class _OwnerCard extends ConsumerWidget {
 
     return Card(
       child: InkWell(
-        onTap: () => context.push(isOwner ? '/profile' : '/user/${listing.ownerId}'),
+        onTap: () => isOwner ? context.go('/profile') : context.push('/user/${listing.ownerId}'),
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Row(
