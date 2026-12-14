@@ -15,7 +15,13 @@ class SplashScreen extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const AppLogo(size: 96),
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0.8, end: 1),
+              duration: const Duration(milliseconds: 700),
+              curve: Curves.easeOutBack,
+              builder: (_, scale, child) => Transform.scale(scale: scale, child: child),
+              child: const AppLogo(size: 96),
+            ),
             const SizedBox(height: 24),
             Text(AppConstants.appName, style: theme.textTheme.headlineMedium),
             const SizedBox(height: 6),

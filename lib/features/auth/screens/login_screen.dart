@@ -102,7 +102,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         Align(
           alignment: Alignment.centerRight,
           child: TextButton(
-            onPressed: () => context.push('/forgot-password'),
+            onPressed: () {
+              final email = _email.text.trim();
+              context.push(
+                email.isEmpty
+                    ? '/forgot-password'
+                    : '/forgot-password?email=${Uri.encodeQueryComponent(email)}',
+              );
+            },
             child: const Text('Forgot password?'),
           ),
         ),

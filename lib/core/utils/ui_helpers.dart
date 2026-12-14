@@ -82,19 +82,35 @@ class LoadingButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final child = loading
-        ? const SizedBox(
+        ? SizedBox(
+            key: const ValueKey('loading'),
             width: 22,
             height: 22,
-            child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white),
+            child: CircularProgressIndicator(strokeWidth: 2.4, color: scheme.onPrimary),
           )
         : Row(
+            key: const ValueKey('label'),
             mainAxisSize: MainAxisSize.min,
             children: [
               if (icon != null) ...[Icon(icon, size: 20), const SizedBox(width: 8)],
-              Text(label),
+              Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
             ],
           );
-    return FilledButton(onPressed: loading ? null : onPressed, child: child);
+    return Semantics(
+      label: loading ? 'Please wait' : null,
+      child: FilledButton(
+        // Keep the brand colour while busy so the spinner stays visible.
+        style: loading
+            ? FilledButton.styleFrom(
+                disabledBackgroundColor: scheme.primary.withValues(alpha: 0.85),
+                disabledForegroundColor: scheme.onPrimary,
+              )
+            : null,
+        onPressed: loading ? null : onPressed,
+        child: AnimatedSwitcher(duration: const Duration(milliseconds: 180), child: child),
+      ),
+    );
   }
 }

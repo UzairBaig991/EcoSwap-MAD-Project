@@ -104,7 +104,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/register', pageBuilder: (_, state) => _fade(state, const RegisterScreen())),
       GoRoute(
         path: '/forgot-password',
-        pageBuilder: (_, state) => _fade(state, const ForgotPasswordScreen()),
+        pageBuilder: (_, state) =>
+            _fade(state, ForgotPasswordScreen(initialEmail: state.uri.queryParameters['email'])),
       ),
       StatefulShellRoute.indexedStack(
         builder: (_, _, shell) => MainShell(navigationShell: shell),
