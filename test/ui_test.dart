@@ -1,8 +1,12 @@
+import 'dart:async';
+
+import 'package:ecoswap/core/utils/app_exception.dart';
 import 'package:ecoswap/core/widgets/listing_card.dart';
 import 'package:ecoswap/core/widgets/state_views.dart';
 import 'package:ecoswap/data/models/listing_model.dart';
 import 'package:ecoswap/data/providers.dart';
 import 'package:ecoswap/features/auth/widgets/auth_widgets.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -103,5 +107,10 @@ void main() {
     expect(PasswordStrength.score('abcdef'), 1);
     expect(PasswordStrength.score('abcdef12'), 2);
     expect(PasswordStrength.score('Abcdefgh12'), 4);
+  });
+
+  test('device errors get friendly messages', () {
+    expect(friendlyError(PlatformException(code: 'camera_access_denied')), contains('Camera access'));
+    expect(friendlyError(TimeoutException('x')), contains('too long'));
   });
 }

@@ -29,7 +29,9 @@ class UserAvatar extends StatelessWidget {
       const Color(0xFFD0587E),
       const Color(0xFF2B9BB0),
     ];
-    final color = palette[name.hashCode.abs() % palette.length];
+    // A stable hash, so a person keeps the same colour on every device.
+    final hash = name.codeUnits.fold<int>(0, (h, c) => (h * 31 + c) & 0x7fffffff);
+    final color = palette[hash % palette.length];
 
     final avatar = Container(
       width: size,
@@ -48,7 +50,7 @@ class UserAvatar extends StatelessWidget {
           : null,
     );
 
-    if (!ring) return avatar;
+    if (!ring) return Semantics(label: 'Photo of $name', image: true, child: avatar);
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.white),

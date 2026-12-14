@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/utils/app_exception.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/image_utils.dart';
 import '../../core/utils/ui_helpers.dart';
@@ -101,6 +102,12 @@ class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
     try {
       final listing = await ref.read(listingProvider(widget.listingId!).future);
       if (listing == null) throw Exception('This item no longer exists.');
+      if (listing.ownerId != ref.read(currentUidProvider)) {
+        throw const AppException('You can only edit items you posted.');
+      }
+      if (listing.isCompleted) {
+        throw const AppException('This item has already been swapped and can no longer be edited.');
+      }
       _original = listing;
       _title.text = listing.title;
       _description.text = listing.description;
