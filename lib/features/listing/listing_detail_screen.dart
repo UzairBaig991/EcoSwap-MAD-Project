@@ -172,6 +172,28 @@ class _ImageHeader extends StatefulWidget {
 
 class _ImageHeaderState extends State<_ImageHeader> {
   int _page = 0;
+  final _controller = PageController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openViewer(List<String> images, int index) async {
+    final result = await Navigator.of(context).push<int>(
+      PageRouteBuilder(
+        opaque: false,
+        barrierColor: Colors.black,
+        pageBuilder: (_, _, _) => _PhotoViewer(images: images, initialIndex: index),
+        transitionsBuilder: (_, animation, _, child) => FadeTransition(opacity: animation, child: child),
+      ),
+    );
+    // Keep the header gallery on the photo the user last looked at.
+    if (result != null && mounted && _controller.hasClients && result != _page) {
+      _controller.jumpToPage(result);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -195,9 +217,51 @@ class _ImageHeaderState extends State<_ImageHeader> {
               AppImage(null, placeholderIcon: AppConstants.categoryOf(widget.listing.category).icon)
             else
               PageView.builder(
+                controller: _controller,
                 itemCount: images.length,
                 onPageChanged: (i) => setState(() => _page = i),
-                itemBuilder: (_, i) => AppImage(images[i]),
+                itemBuilder: (_, i) =>
+                    GestureDetector(onTap: () => _openViewer(images, i), child: AppImage(images[i])),
+              ),
+            // Darken the top so the back and menu buttons stay visible.
+            const IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0x55000000), Color(0x00000000)],
+                    stops: [0, 0.35],
+                  ),
+                ),
+              ),
+            ),
+            if (images.isNotEmpty)
+              Positioned(
+                right: 14,
+                bottom: 14,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.zoom_out_map_rounded, size: 14, color: Colors.white),
+                      const SizedBox(width: 5),
+                      Text(
+                        images.length > 1 ? '${_page + 1}/${images.length}' : 'Tap to zoom',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             if (images.length > 1)
               Positioned(
@@ -221,6 +285,63 @@ class _ImageHeaderState extends State<_ImageHeader> {
                 ),
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Full-screen, pinch-to-zoom view of a listing's photos.
+class _PhotoViewer extends StatefulWidget {
+  final List<String> images;
+  final int initialIndex;
+
+  const _PhotoViewer({required this.images, required this.initialIndex});
+
+  @override
+  State<_PhotoViewer> createState() => _PhotoViewerState();
+}
+
+class _PhotoViewerState extends State<_PhotoViewer> {
+  late final _controller = PageController(initialPage: widget.initialIndex);
+  late int _index = widget.initialIndex;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope<int>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) Navigator.of(context).pop(_index);
+      },
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          foregroundColor: Colors.white,
+          leading: IconButton(
+            tooltip: 'Close',
+            icon: const Icon(Icons.close_rounded),
+            onPressed: () => Navigator.of(context).pop(_index),
+          ),
+          title: widget.images.length > 1
+              ? Text('${_index + 1} of ${widget.images.length}', style: const TextStyle(color: Colors.white))
+              : null,
+        ),
+        body: PageView.builder(
+          controller: _controller,
+          itemCount: widget.images.length,
+          onPageChanged: (i) => setState(() => _index = i),
+          itemBuilder: (_, i) => InteractiveViewer(
+            minScale: 1,
+            maxScale: 4,
+            child: Center(child: AppImage(widget.images[i], fit: BoxFit.contain)),
+          ),
         ),
       ),
     );
@@ -255,7 +376,7 @@ class _Details extends ConsumerWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final category = AppConstants.categoryOf(listing.category);
-    final co2 = listing.carbonSavedEstimate > 0 ? listing.carbonSavedEstimate : category.co2Kg;
+    final co2 = listing.impactKg;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
@@ -276,7 +397,7 @@ class _Details extends ConsumerWidget {
             [
               if (listing.address.isNotEmpty) listing.address,
               'Posted ${Fmt.timeAgo(listing.createdAt)}',
-              '${listing.viewCount} views',
+              '${listing.viewCount} ${listing.viewCount == 1 ? 'view' : 'views'}',
             ].join('  ·  '),
             style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
@@ -445,7 +566,10 @@ class _OwnerCard extends ConsumerWidget {
                         ),
                         if (owner != null) ...[
                           Text('  ·  ', style: theme.textTheme.bodySmall),
-                          Text('${owner.swapsCompleted} swaps', style: theme.textTheme.bodySmall),
+                          Text(
+                            '${owner.swapsCompleted} ${owner.swapsCompleted == 1 ? 'swap' : 'swaps'}',
+                            style: theme.textTheme.bodySmall,
+                          ),
                         ],
                       ],
                     ),
