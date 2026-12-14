@@ -1,126 +1,72 @@
-# EcoSwap - Firebase Setup Guide
+# Firebase setup
 
-This guide outlines the Firebase project configuration, Firestore Security Rules, Storage Rules, and Database Indexes required for the **EcoSwap** application.
+EcoSwap uses the Firebase project **`ecoswap-cf004`**. The app configuration is already included
+(`lib/firebase_options.dart`, `android/app/google-services.json`, `ios/Runner/GoogleService-Info.plist`).
+You only need to check the console settings below once.
 
----
+## 1. Authentication
 
-## 1. Firebase Project Initial Setup
+Firebase console → **Authentication → Sign-in method**, enable:
 
-1. Go to the [Firebase Console](https://console.firebase.google.com/).
-2. Create a new project named **EcoSwap**.
-3. Enable **Google Analytics** (optional).
-4. Add an **Android App** with application ID `com.ecoswap.app` (or your project bundle ID).
-   - Download `google-services.json` and place it in `android/app/`.
-5. Add an **iOS App** with bundle ID `com.ecoswap.app`.
-   - Download `GoogleService-Info.plist` and place it in `ios/Runner/`.
-6. Enable the following Firebase Services:
-   - **Authentication**: Email/Password and Google Sign-In.
-   - **Cloud Firestore**: Production Mode.
-   - **Firebase Storage**: For item photos & profile pictures.
-   - **Firebase Cloud Messaging (FCM)**: For push notifications.
+- **Email/Password**
+- **Google**
 
----
+Under **Authentication → Settings → Authorized domains**, make sure `localhost` is listed (it is by
+default) so Google Sign-In works with `flutter run -d chrome`.
 
-## 2. Cloud Firestore Security Rules
+## 2. Cloud Firestore
 
-Copy and paste these rules into the **Firestore Database Rules** tab:
+1. Firebase console → **Firestore Database** → create the database if it does not exist yet.
+2. Open the **Rules** tab, replace everything with the contents of [`firestore.rules`](firestore.rules)
+   and click **Publish**.
 
-```javascript
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
+   Or with the Firebase CLI:
 
-    // Helper functions
-    function isAuthenticated() {
-      return request.auth != null;
-    }
-    
-    function isOwner(userId) {
-      return isAuthenticated() && request.auth.uid == userId;
-    }
+   ```bash
+   npm install -g firebase-tools
+   firebase login
+   firebase deploy --only firestore:rules
+   ```
 
-    // Users collection
-    match /users/{userId} {
-      allow read: if isAuthenticated();
-      allow create, update: if isOwner(userId);
-      allow delete: if false;
-    }
+No composite indexes are needed: every query uses a single field, and the rest of the filtering
+happens in the app.
 
-    // Listings collection
-    match /listings/{listingId} {
-      allow read: if true; // Publicly readable for marketplace browsing
-      allow create: if isAuthenticated() && request.resource.data.ownerId == request.auth.uid;
-      allow update, delete: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || request.resource.data.claimedByUserId == request.auth.uid);
-    }
+### Collections
 
-    // Chats collection
-    match /chats/{chatId} {
-      allow read, update: if isAuthenticated() && request.auth.uid in resource.data.participants;
-      allow create: if isAuthenticated() && request.auth.uid in request.resource.data.participants;
-    }
+| Path | Contents |
+|---|---|
+| `users/{uid}` | profile, `ecoScore`, `totalCo2Saved`, `swapsCompleted` |
+| `listings/{id}` | item details, photos (JPEG data URLs), `status`: Active / Reserved / Completed / Deleted |
+| `favorites/{uid}/listings/{listingId}` | saved items |
+| `chats/{listingId_uidA_uidB}` | conversation summary and unread counters |
+| `chats/{id}/messages/{id}` | messages |
+| `reviews/{listingId_fromUid}` | one rating per person per swap |
 
-    // Messages collection
-    match /chats/{chatId}/messages/{messageId} {
-      allow read: if isAuthenticated() && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
-      allow create: if isAuthenticated() && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants && request.resource.data.senderId == request.auth.uid;
-    }
+## 3. Google Sign-In on Android
 
-    // Favorites collection
-    match /favorites/{userId}/listings/{listingId} {
-      allow read, write: if isOwner(userId);
-    }
+Google Sign-In on Android only works when the SHA-1 fingerprint of the signing key is registered.
 
-    // Reviews collection
-    match /reviews/{reviewId} {
-      allow read: if true;
-      allow create: if isAuthenticated() && request.resource.data.fromUserId == request.auth.uid;
-    }
-
-    // Challenges collection
-    match /challenges/{challengeId} {
-      allow read: if true;
-      allow write: if false; // Admin created only
-    }
-
-    // User Challenges collection
-    match /user_challenges/{docId} {
-      allow read: if isAuthenticated();
-      allow create, update: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
-    }
-  }
-}
+```bash
+cd android
+./gradlew signingReport        # copy the SHA1 of the "debug" variant
 ```
 
----
+Firebase console → **Project settings → Your apps → Android app (com.ecoswap.app) → Add fingerprint**,
+paste the SHA-1, then download the new `google-services.json` into `android/app/`.
 
-## 3. Firebase Storage Security Rules
+Each computer has its own debug key, so every developer has to add theirs.
 
-Copy and paste these rules into the **Firebase Storage Rules** tab:
+## 4. Web app (recommended)
 
-```javascript
-rules_version = '2';
-service firebase.storage {
-  match /b/{bucket}/o {
-    match /profile_photos/{userId}/{allPaths=**} {
-      allow read: if true;
-      allow write: if request.auth != null && request.auth.uid == userId;
-    }
-    
-    match /listing_images/{listingId}/{allPaths=**} {
-      allow read: if true;
-      allow write: if request.auth != null;
-    }
-  }
-}
-```
+The web build currently re-uses the Android app id, which works for Auth and Firestore. For a cleaner
+setup, add a **Web app** in Project settings and copy its `appId` into `DefaultFirebaseOptions.web`
+in `lib/firebase_options.dart`.
 
----
+## Troubleshooting
 
-## 4. Required Composite Indexes
-
-Create the following composite indexes in Firestore under **Indexes**:
-
-1. **listings**: `status` ASC, `location.geohash` ASC
-2. **listings**: `category` ASC, `createdAt` DESC
-3. **listings**: `ownerId` ASC, `createdAt` DESC
-4. **chats**: `participants` ARRAY_CONTAINS, `lastMessageAt` DESC
+| Message in the app | Fix |
+|---|---|
+| "Permission denied by the database…" | Publish `firestore.rules` (step 2). |
+| "This sign-in method is not enabled…" | Enable the provider (step 1). |
+| Google sign-in fails on Android | Add your SHA-1 (step 3). |
+| "Daily database quota reached" | The free Spark plan has daily limits; wait until the next day. |
