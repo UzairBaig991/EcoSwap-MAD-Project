@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -22,7 +23,7 @@ class ChatScreen extends ConsumerStatefulWidget {
 
 class _ChatScreenState extends ConsumerState<ChatScreen> {
   final _input = TextEditingController();
-  bool _sending = false;
+  int _markedUnread = 0;
 
   static const _quickReplies = [
     'Hi! Is this still available?',
@@ -37,27 +38,32 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   void _markReadIfNeeded(ChatModel chat, String uid) {
-    if (chat.unreadFor(uid) > 0) {
+    final unread = chat.unreadFor(uid);
+    // Only write once per new batch of unread messages, not on every rebuild.
+    if (unread > 0 && unread != _markedUnread) {
+      _markedUnread = unread;
       ref.read(chatRepositoryProvider).markRead(chat.id, uid).ignore();
+    } else if (unread == 0) {
+      _markedUnread = 0;
     }
   }
 
   Future<void> _send(ChatModel chat, [String? preset]) async {
     final text = (preset ?? _input.text).trim();
     final me = ref.read(currentUserProvider).value;
-    if (text.isEmpty || me == null || _sending) return;
+    if (text.isEmpty || me == null) return;
 
-    setState(() => _sending = true);
+    // The message appears instantly (Firestore writes locally first), so the
+    // composer is cleared straight away instead of waiting for the server.
+    HapticFeedback.lightImpact();
     if (preset == null) _input.clear();
     try {
       await ref
           .read(chatRepositoryProvider)
           .sendMessage(chatId: chat.id, sender: me, recipientId: chat.otherUserId(me.uid), text: text);
     } catch (e) {
-      if (preset == null) _input.text = text;
+      if (preset == null && _input.text.isEmpty) _input.text = text;
       if (mounted) showError(context, e);
-    } finally {
-      if (mounted) setState(() => _sending = false);
     }
   }
 
@@ -130,7 +136,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       : _MessageList(messages: list, myUid: uid),
                 ),
               ),
-              _Composer(controller: _input, sending: _sending, onSend: () => _send(chat)),
+              _Composer(controller: _input, onSend: () => _send(chat)),
             ],
           ),
         );
@@ -342,7 +348,12 @@ class _EmptyChat extends StatelessWidget {
         padding: const EdgeInsets.all(24),
         child: Column(
           children: [
-            Icon(Icons.waving_hand_rounded, size: 48, color: theme.colorScheme.secondary),
+            Container(
+              width: 88,
+              height: 88,
+              decoration: BoxDecoration(color: theme.colorScheme.primaryContainer, shape: BoxShape.circle),
+              child: Icon(Icons.waving_hand_rounded, size: 40, color: theme.colorScheme.onPrimaryContainer),
+            ),
             const SizedBox(height: 12),
             Text(
               'Start the conversation with $name',
@@ -371,10 +382,9 @@ class _EmptyChat extends StatelessWidget {
 
 class _Composer extends StatelessWidget {
   final TextEditingController controller;
-  final bool sending;
   final VoidCallback onSend;
 
-  const _Composer({required this.controller, required this.sending, required this.onSend});
+  const _Composer({required this.controller, required this.onSend});
 
   @override
   Widget build(BuildContext context) {
@@ -419,10 +429,21 @@ class _Composer extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            IconButton.filled(
-              onPressed: sending ? null : onSend,
-              icon: const Icon(Icons.send_rounded),
-              style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
+            ValueListenableBuilder<TextEditingValue>(
+              valueListenable: controller,
+              builder: (context, value, _) {
+                final canSend = value.text.trim().isNotEmpty;
+                return AnimatedScale(
+                  scale: canSend ? 1 : 0.88,
+                  duration: const Duration(milliseconds: 160),
+                  child: IconButton.filled(
+                    tooltip: 'Send',
+                    onPressed: canSend ? onSend : null,
+                    icon: const Icon(Icons.send_rounded),
+                    style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
+                  ),
+                );
+              },
             ),
           ],
         ),
