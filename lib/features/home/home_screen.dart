@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,6 +7,7 @@ import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/listing_card.dart';
+import '../../core/widgets/pressable.dart';
 import '../../core/widgets/state_views.dart';
 import '../../core/widgets/user_avatar.dart';
 import '../../data/providers.dart';
@@ -27,6 +29,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     super.dispose();
   }
 
+  Future<void> _refresh() async {
+    ref.invalidate(feedProvider);
+    try {
+      await ref.read(feedProvider.future).timeout(const Duration(seconds: 10));
+    } catch (_) {
+      // The error is shown by the grid itself.
+    }
+  }
+
   String _greeting() {
     final h = DateTime.now().hour;
     if (h < 12) return 'Good morning';
@@ -46,200 +57,246 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: CustomScrollView(
-          slivers: [
-            // Header
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-              sliver: SliverToBoxAdapter(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${_greeting()}${user != null ? ', ${user.firstName}' : ''}',
-                            style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-                          ),
-                          const SizedBox(height: 2),
-                          Text('Find something to reuse', style: theme.textTheme.titleLarge),
-                        ],
-                      ),
-                    ),
-                    GestureDetector(
-                      onTap: () => context.go('/profile'),
-                      child: UserAvatar(photoUrl: user?.photoUrl, name: user?.displayName ?? '?', size: 44),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            // Impact banner
-            if (user != null)
+        child: RefreshIndicator(
+          onRefresh: _refresh,
+          child: CustomScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+            slivers: [
+              // Header
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
                 sliver: SliverToBoxAdapter(
-                  child: _ImpactBanner(
-                    points: user.ecoScore,
-                    co2: user.totalCo2Saved,
-                    swaps: user.swapsCompleted,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${_greeting()}${user != null ? ', ${user.firstName}' : ''}',
+                              style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Find something to reuse',
+                              style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Pressable(
+                        semanticLabel: 'Open your profile',
+                        onTap: () => context.go('/profile'),
+                        child: UserAvatar(
+                          photoUrl: user?.photoUrl,
+                          name: user?.displayName ?? '?',
+                          size: 46,
+                          ring: true,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
 
-            // Search
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
-              sliver: SliverToBoxAdapter(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _search,
-                        onChanged: notifier.setQuery,
-                        textInputAction: TextInputAction.search,
-                        decoration: InputDecoration(
-                          hintText: 'Search items or areas',
-                          prefixIcon: const Icon(Icons.search_rounded),
-                          suffixIcon: filter.query.isEmpty
-                              ? null
-                              : IconButton(
-                                  icon: const Icon(Icons.close_rounded),
-                                  onPressed: () {
-                                    _search.clear();
-                                    notifier.setQuery('');
-                                  },
-                                ),
-                        ),
-                      ),
+              // Impact banner
+              if (user != null)
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+                  sliver: SliverToBoxAdapter(
+                    child: _ImpactBanner(
+                      points: user.ecoScore,
+                      co2: user.totalCo2Saved,
+                      swaps: user.swapsCompleted,
                     ),
-                    const SizedBox(width: 10),
-                    _SortButton(current: filter.sort, onSelected: notifier.setSort),
-                  ],
+                  ),
                 ),
-              ),
-            ),
 
-            // Type filter
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-              sliver: SliverToBoxAdapter(
-                child: Row(
-                  children: [
-                    for (final t in [null, ...AppConstants.listingTypes]) ...[
+              // Search
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+                sliver: SliverToBoxAdapter(
+                  child: Row(
+                    children: [
                       Expanded(
-                        child: _TypeChip(
-                          label: t == null ? 'All' : AppConstants.typeLabel(t),
-                          color: t == null ? scheme.primary : AppColors.forType(t),
-                          selected: filter.type == t,
-                          onTap: () => notifier.setType(t),
-                        ),
-                      ),
-                      if (t != AppConstants.listingTypes.last) const SizedBox(width: 8),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-
-            // Categories
-            SliverToBoxAdapter(
-              child: SizedBox(
-                height: 92,
-                child: ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-                  scrollDirection: Axis.horizontal,
-                  itemCount: AppConstants.categories.length + 1,
-                  separatorBuilder: (_, _) => const SizedBox(width: 8),
-                  itemBuilder: (context, i) {
-                    final cat = i == 0 ? null : AppConstants.categories[i - 1];
-                    return _CategoryTile(
-                      icon: cat?.icon ?? Icons.apps_rounded,
-                      label: cat?.name ?? 'All',
-                      selected: filter.category == cat?.name,
-                      onTap: () => notifier.setCategory(cat?.name),
-                    );
-                  },
-                ),
-              ),
-            ),
-
-            // Section title
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 18, 12, 10),
-              sliver: SliverToBoxAdapter(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        filter.isFiltered ? 'Results' : 'Recently added',
-                        style: theme.textTheme.titleMedium,
-                      ),
-                    ),
-                    if (filter.isFiltered)
-                      TextButton(
-                        onPressed: () {
-                          _search.clear();
-                          notifier.reset();
-                        },
-                        child: const Text('Clear filters'),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-
-            // Grid
-            ...feed.when(
-              loading: () => [
-                const SliverPadding(padding: EdgeInsets.symmetric(horizontal: 20), sliver: ShimmerGrid()),
-              ],
-              error: (e, _) => [
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: ErrorView(error: e, onRetry: () => ref.invalidate(feedProvider)),
-                ),
-              ],
-              data: (items) => items.isEmpty
-                  ? [
-                      SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: filter.isFiltered
-                            ? const EmptyState(
-                                icon: Icons.search_off_rounded,
-                                title: 'No matches',
-                                message: 'Try another search or clear the filters.',
-                              )
-                            : EmptyState(
-                                icon: Icons.inventory_2_outlined,
-                                title: 'Nothing here yet',
-                                message: 'Be the first to share something with your community.',
-                                actionLabel: 'Post an item',
-                                onAction: () => context.push('/listing/new'),
-                              ),
-                      ),
-                    ]
-                  : [
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                        sliver: SliverGrid(
-                          gridDelegate: listingGridDelegate,
-                          delegate: SliverChildBuilderDelegate(
-                            (context, i) => ListingCard(listing: items[i]),
-                            childCount: items.length,
+                        child: TextField(
+                          controller: _search,
+                          onChanged: notifier.setQuery,
+                          textInputAction: TextInputAction.search,
+                          decoration: InputDecoration(
+                            hintText: 'Search items or areas',
+                            prefixIcon: const Icon(Icons.search_rounded),
+                            suffixIcon: filter.query.isEmpty
+                                ? null
+                                : IconButton(
+                                    icon: const Icon(Icons.close_rounded),
+                                    onPressed: () {
+                                      _search.clear();
+                                      notifier.setQuery('');
+                                    },
+                                  ),
                           ),
                         ),
                       ),
+                      const SizedBox(width: 10),
+                      _SortButton(current: filter.sort, onSelected: notifier.setSort),
                     ],
-            ),
-          ],
+                  ),
+                ),
+              ),
+
+              // Type filter
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                sliver: SliverToBoxAdapter(
+                  child: Row(
+                    children: [
+                      for (final t in [null, ...AppConstants.listingTypes]) ...[
+                        Expanded(
+                          child: _TypeChip(
+                            label: t == null ? 'All' : AppConstants.typeLabel(t),
+                            color: t == null ? scheme.primary : AppColors.forType(t),
+                            selected: filter.type == t,
+                            onTap: () => notifier.setType(t),
+                          ),
+                        ),
+                        if (t != AppConstants.listingTypes.last) const SizedBox(width: 8),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+
+              // Categories
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: 92,
+                  child: ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                    scrollDirection: Axis.horizontal,
+                    itemCount: AppConstants.categories.length + 1,
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    itemBuilder: (context, i) {
+                      final cat = i == 0 ? null : AppConstants.categories[i - 1];
+                      return _CategoryTile(
+                        icon: cat?.icon ?? Icons.apps_rounded,
+                        label: cat?.name ?? 'All',
+                        selected: filter.category == cat?.name,
+                        onTap: () => notifier.setCategory(cat?.name),
+                      );
+                    },
+                  ),
+                ),
+              ),
+
+              // Section title
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 12, 10),
+                sliver: SliverToBoxAdapter(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Row(
+                          children: [
+                            Text(
+                              filter.isFiltered ? 'Results' : _sortTitle(filter.sort),
+                              style: theme.textTheme.titleMedium,
+                            ),
+                            if (feed.value case final items? when items.isNotEmpty) ...[
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: scheme.primaryContainer,
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Text(
+                                  '${items.length}',
+                                  style: TextStyle(
+                                    color: scheme.onPrimaryContainer,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      if (filter.isFiltered)
+                        TextButton(
+                          onPressed: () {
+                            _search.clear();
+                            notifier.reset();
+                          },
+                          child: const Text('Clear filters'),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // Grid
+              ...feed.when(
+                loading: () => [
+                  const SliverPadding(padding: EdgeInsets.symmetric(horizontal: 20), sliver: ShimmerGrid()),
+                ],
+                error: (e, _) => [
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: ErrorView(error: e, onRetry: () => ref.invalidate(feedProvider)),
+                  ),
+                ],
+                data: (items) => items.isEmpty
+                    ? [
+                        SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: filter.isFiltered
+                              ? const EmptyState(
+                                  icon: Icons.search_off_rounded,
+                                  title: 'No matches',
+                                  message: 'Try another search or clear the filters.',
+                                )
+                              : EmptyState(
+                                  icon: Icons.inventory_2_outlined,
+                                  title: 'Nothing here yet',
+                                  message: 'Be the first to share something with your community.',
+                                  actionLabel: 'Post an item',
+                                  onAction: () => context.push('/listing/new'),
+                                ),
+                        ),
+                      ]
+                    : [
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                          sliver: SliverGrid(
+                            gridDelegate: listingGridDelegate,
+                            delegate: SliverChildBuilderDelegate(
+                              (context, i) => FadeSlideIn(
+                                key: ValueKey(items[i].id),
+                                delay: Duration(milliseconds: 40 * (i % 8)),
+                                child: ListingCard(listing: items[i]),
+                              ),
+                              childCount: items.length,
+                            ),
+                          ),
+                        ),
+                      ],
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
+
+String _sortTitle(SortOption sort) => switch (sort) {
+  SortOption.newest => 'Recently added',
+  SortOption.priceLow => 'Lowest price first',
+  SortOption.popular => 'Most saved',
+};
 
 class _ImpactBanner extends StatelessWidget {
   final int points;
@@ -321,8 +378,12 @@ class _TypeChip extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: onTap,
-        child: Container(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
           height: 40,
           alignment: Alignment.center,
           decoration: BoxDecoration(
@@ -350,7 +411,8 @@ class _CategoryTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return GestureDetector(
+    return Pressable(
+      semanticLabel: '$label category${selected ? ', selected' : ''}',
       onTap: onTap,
       child: SizedBox(
         width: 70,
@@ -364,6 +426,15 @@ class _CategoryTile extends StatelessWidget {
                 color: selected ? scheme.primary : scheme.surface,
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: selected ? scheme.primary : scheme.outline),
+                boxShadow: selected
+                    ? [
+                        BoxShadow(
+                          color: scheme.primary.withValues(alpha: 0.3),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ]
+                    : null,
               ),
               child: Icon(icon, color: selected ? scheme.onPrimary : scheme.onSurfaceVariant, size: 24),
             ),
@@ -399,17 +470,31 @@ class _SortButton extends StatelessWidget {
       initialValue: current,
       onSelected: onSelected,
       itemBuilder: (context) => [
-        for (final o in SortOption.values) PopupMenuItem(value: o, child: Text(o.label)),
+        for (final o in SortOption.values)
+          PopupMenuItem(
+            value: o,
+            child: Row(
+              children: [
+                Expanded(child: Text(o.label)),
+                if (o == current) Icon(Icons.check_rounded, size: 18, color: scheme.primary),
+              ],
+            ),
+          ),
       ],
-      child: Container(
-        width: 54,
-        height: 54,
-        decoration: BoxDecoration(
-          color: scheme.surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: scheme.outline),
+      child: Badge(
+        isLabelVisible: current != SortOption.newest,
+        smallSize: 10,
+        backgroundColor: scheme.primary,
+        child: Container(
+          width: 54,
+          height: 54,
+          decoration: BoxDecoration(
+            color: current != SortOption.newest ? scheme.primaryContainer : scheme.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: current != SortOption.newest ? scheme.primary : scheme.outline),
+          ),
+          child: Icon(Icons.tune_rounded, color: scheme.onSurface),
         ),
-        child: Icon(Icons.tune_rounded, color: scheme.onSurface),
       ),
     );
   }

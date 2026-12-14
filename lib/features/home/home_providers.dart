@@ -61,7 +61,8 @@ final filteredFeedProvider = Provider<AsyncValue<List<ListingModel>>>((ref) {
       if (q.isNotEmpty &&
           !l.title.toLowerCase().contains(q) &&
           !l.description.toLowerCase().contains(q) &&
-          !l.address.toLowerCase().contains(q)) {
+          !l.address.toLowerCase().contains(q) &&
+          !l.category.toLowerCase().contains(q)) {
         return false;
       }
       return true;

@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -33,6 +34,46 @@ class _RouterRefresh extends ChangeNotifier {
   }
 }
 
+/// A soft fade + slide used for every full-screen page.
+Page<void> _page(GoRouterState state, Widget child, {bool fullscreenDialog = false}) {
+  // Keep the native swipe-back gesture on iOS.
+  if (defaultTargetPlatform == TargetPlatform.iOS) {
+    return MaterialPage<void>(key: state.pageKey, fullscreenDialog: fullscreenDialog, child: child);
+  }
+  return CustomTransitionPage<void>(
+    key: state.pageKey,
+    fullscreenDialog: fullscreenDialog,
+    transitionDuration: const Duration(milliseconds: 320),
+    reverseTransitionDuration: const Duration(milliseconds: 260),
+    child: child,
+    transitionsBuilder: (context, animation, secondary, child) {
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      );
+      return FadeTransition(
+        opacity: curved,
+        child: SlideTransition(
+          position: Tween(
+            begin: fullscreenDialog ? const Offset(0, 0.08) : const Offset(0.06, 0),
+            end: Offset.zero,
+          ).animate(curved),
+          child: child,
+        ),
+      );
+    },
+  );
+}
+
+/// Auth screens cross-fade into each other.
+Page<void> _fade(GoRouterState state, Widget child) => CustomTransitionPage<void>(
+  key: state.pageKey,
+  transitionDuration: const Duration(milliseconds: 280),
+  child: child,
+  transitionsBuilder: (_, animation, _, child) => FadeTransition(opacity: animation, child: child),
+);
+
 const _publicRoutes = {'/login', '/register', '/forgot-password'};
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -57,11 +98,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
-      GoRoute(path: '/splash', builder: (_, _) => const SplashScreen()),
-      GoRoute(path: '/onboarding', builder: (_, _) => const OnboardingScreen()),
-      GoRoute(path: '/login', builder: (_, _) => const LoginScreen()),
-      GoRoute(path: '/register', builder: (_, _) => const RegisterScreen()),
-      GoRoute(path: '/forgot-password', builder: (_, _) => const ForgotPasswordScreen()),
+      GoRoute(path: '/splash', pageBuilder: (_, state) => _fade(state, const SplashScreen())),
+      GoRoute(path: '/onboarding', pageBuilder: (_, state) => _fade(state, const OnboardingScreen())),
+      GoRoute(path: '/login', pageBuilder: (_, state) => _fade(state, const LoginScreen())),
+      GoRoute(path: '/register', pageBuilder: (_, state) => _fade(state, const RegisterScreen())),
+      GoRoute(
+        path: '/forgot-password',
+        pageBuilder: (_, state) => _fade(state, const ForgotPasswordScreen()),
+      ),
       StatefulShellRoute.indexedStack(
         builder: (_, _, shell) => MainShell(navigationShell: shell),
         branches: [
@@ -82,39 +126,42 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/listing/new',
         parentNavigatorKey: _rootKey,
-        pageBuilder: (_, state) =>
-            MaterialPage(key: state.pageKey, fullscreenDialog: true, child: const ListingFormScreen()),
+        pageBuilder: (_, state) => _page(state, const ListingFormScreen(), fullscreenDialog: true),
       ),
       GoRoute(
         path: '/listing/:id',
         parentNavigatorKey: _rootKey,
-        builder: (_, state) => ListingDetailScreen(listingId: state.pathParameters['id']!),
+        pageBuilder: (_, state) => _page(state, ListingDetailScreen(listingId: state.pathParameters['id']!)),
       ),
       GoRoute(
         path: '/listing/:id/edit',
         parentNavigatorKey: _rootKey,
-        builder: (_, state) => ListingFormScreen(listingId: state.pathParameters['id']),
+        pageBuilder: (_, state) => _page(state, ListingFormScreen(listingId: state.pathParameters['id'])),
       ),
       GoRoute(
         path: '/chat/:id',
         parentNavigatorKey: _rootKey,
-        builder: (_, state) => ChatScreen(chatId: state.pathParameters['id']!),
+        pageBuilder: (_, state) => _page(state, ChatScreen(chatId: state.pathParameters['id']!)),
       ),
       GoRoute(
         path: '/user/:uid',
         parentNavigatorKey: _rootKey,
-        builder: (_, state) => ProfileScreen(uid: state.pathParameters['uid']),
+        pageBuilder: (_, state) => _page(state, ProfileScreen(uid: state.pathParameters['uid'])),
       ),
       GoRoute(
         path: '/profile/edit',
         parentNavigatorKey: _rootKey,
-        builder: (_, _) => const EditProfileScreen(),
+        pageBuilder: (_, state) => _page(state, const EditProfileScreen()),
       ),
-      GoRoute(path: '/settings', parentNavigatorKey: _rootKey, builder: (_, _) => const SettingsScreen()),
+      GoRoute(
+        path: '/settings',
+        parentNavigatorKey: _rootKey,
+        pageBuilder: (_, state) => _page(state, const SettingsScreen()),
+      ),
       GoRoute(
         path: '/leaderboard',
         parentNavigatorKey: _rootKey,
-        builder: (_, _) => const LeaderboardScreen(),
+        pageBuilder: (_, state) => _page(state, const LeaderboardScreen()),
       ),
     ],
   );

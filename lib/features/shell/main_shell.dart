@@ -1,7 +1,9 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_colors.dart';
 import '../../data/providers.dart';
 
 /// Bottom navigation with a centred "Post" action.
@@ -29,6 +31,7 @@ class MainShell extends ConsumerWidget {
         child: NavigationBar(
           selectedIndex: selected,
           onDestinationSelected: (i) {
+            HapticFeedback.selectionClick();
             if (i == 2) {
               context.push('/listing/new');
               return;
@@ -51,22 +54,30 @@ class MainShell extends ConsumerWidget {
               icon: Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.primary,
+                  gradient: AppColors.brandGradient,
                   borderRadius: BorderRadius.circular(14),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.primary.withValues(alpha: 0.35),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
                 ),
-                child: Icon(Icons.add_rounded, color: Theme.of(context).colorScheme.onPrimary),
+                child: const Icon(Icons.add_rounded, color: Colors.white),
               ),
+              tooltip: 'Post an item',
               label: 'Post',
             ),
             NavigationDestination(
               icon: Badge(
                 isLabelVisible: unread > 0,
-                label: Text('$unread'),
+                label: Text(unread > 99 ? '99+' : '$unread'),
                 child: const Icon(Icons.chat_bubble_outline_rounded),
               ),
               selectedIcon: Badge(
                 isLabelVisible: unread > 0,
-                label: Text('$unread'),
+                label: Text(unread > 99 ? '99+' : '$unread'),
                 child: const Icon(Icons.chat_bubble_rounded),
               ),
               label: 'Chats',
