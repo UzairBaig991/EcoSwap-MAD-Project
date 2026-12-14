@@ -108,11 +108,16 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     helperText: 'At least 6 characters',
                     prefixIcon: const Icon(Icons.lock_outline_rounded),
                     suffixIcon: IconButton(
+                      tooltip: _obscure ? 'Show password' : 'Hide password',
                       icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined),
                       onPressed: () => setState(() => _obscure = !_obscure),
                     ),
                   ),
                   validator: (v) => (v == null || v.length < 6) ? 'Use at least 6 characters' : null,
+                ),
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _password,
+                  builder: (_, value, _) => PasswordStrength(password: value.text),
                 ),
                 const SizedBox(height: 14),
                 TextFormField(

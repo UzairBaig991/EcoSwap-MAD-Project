@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/widgets/pressable.dart';
+
 import '../../../core/theme/app_colors.dart';
 
 /// The EcoSwap logo mark.
@@ -52,22 +54,26 @@ class AuthLayout extends StatelessWidget {
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 440),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (!showBack) ...[const Center(child: AppLogo()), const SizedBox(height: 28)],
-                  Text(title, style: theme.textTheme.headlineMedium, textAlign: TextAlign.center),
-                  const SizedBox(height: 8),
-                  Text(
-                    subtitle,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                  ),
-                  const SizedBox(height: 32),
-                  ...children,
-                ],
+              child: FadeSlideIn(
+                offset: 24,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (!showBack) ...[const Center(child: AppLogo()), const SizedBox(height: 28)],
+                    Text(title, style: theme.textTheme.headlineMedium, textAlign: TextAlign.center),
+                    const SizedBox(height: 8),
+                    Text(
+                      subtitle,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 32),
+                    ...children,
+                  ],
+                ),
               ),
             ),
           ),
@@ -137,4 +143,62 @@ String? validateEmail(String? value) {
   if (v.isEmpty) return 'Please enter your email';
   if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v)) return 'Please enter a valid email';
   return null;
+}
+
+/// A small four-step bar that shows how strong a new password is.
+class PasswordStrength extends StatelessWidget {
+  final String password;
+  const PasswordStrength({super.key, required this.password});
+
+  static int score(String p) {
+    if (p.isEmpty) return 0;
+    var s = 0;
+    if (p.length >= 6) s++;
+    if (p.length >= 10) s++;
+    if (RegExp(r'[A-Z]').hasMatch(p) && RegExp(r'[a-z]').hasMatch(p)) s++;
+    if (RegExp(r'\d').hasMatch(p) || RegExp(r'[^A-Za-z0-9]').hasMatch(p)) s++;
+    return p.length < 6 ? 1 : s.clamp(1, 4);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final s = score(password);
+    if (s == 0) return const SizedBox.shrink();
+    final (label, color) = switch (s) {
+      1 => ('Too weak', theme.colorScheme.error),
+      2 => ('Okay', const Color(0xFFDB7E14)),
+      3 => ('Good', const Color(0xFF4CC495)),
+      _ => ('Strong', const Color(0xFF1B7A5A)),
+    };
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, left: 4, right: 4),
+      child: Row(
+        children: [
+          for (var i = 0; i < 4; i++) ...[
+            Expanded(
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                height: 5,
+                decoration: BoxDecoration(
+                  color: i < s ? color : theme.colorScheme.outline,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+          ],
+          const SizedBox(width: 6),
+          SizedBox(
+            width: 58,
+            child: Text(
+              label,
+              textAlign: TextAlign.end,
+              style: theme.textTheme.labelSmall?.copyWith(color: color, fontWeight: FontWeight.w800),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
