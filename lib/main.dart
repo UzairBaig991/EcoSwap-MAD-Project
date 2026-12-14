@@ -1,106 +1,63 @@
-import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:hive_flutter/hive_flutter.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-import 'core/theme/app_theme.dart';
-import 'core/network/notification_service.dart';
-import 'routing/app_router.dart';
-import 'features/auth/providers/auth_provider.dart';
+import 'app.dart';
+import 'core/providers/core_providers.dart';
+import 'firebase_options.dart';
 
-// Firebase Options from project google-services configuration
-const FirebaseOptions _webFirebaseOptions = FirebaseOptions(
-  apiKey: "AIzaSyD6TsigHDexQW9PjvDHFpRKV4xc3lbVK-Q",
-  appId: "1:892620643197:android:35de7701e6361e0892ca14",
-  messagingSenderId: "892620643197",
-  projectId: "ecoswap-cf004",
-  authDomain: "ecoswap-cf004.firebaseapp.com",
-  storageBucket: "ecoswap-cf004.firebasestorage.app",
-);
-
-void main() async {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Fix Flutter Web DDC Widget Inspector recursion error on Hot Reload
-  if (kIsWeb && kDebugMode) {
-    final originalOnError = FlutterError.onError;
-    FlutterError.onError = (FlutterErrorDetails details) {
-      final exceptionStr = details.exception.toString();
-      if (exceptionStr.contains('DiagnosticsNode') ||
-          exceptionStr.contains('LegacyJavaScriptObject')) {
-        // Silently swallow Flutter Web Inspector DDC serialization bug
-        return;
-      }
-      if (originalOnError != null) {
-        originalOnError(details);
-      } else {
-        FlutterError.presentError(details);
-      }
-    };
-
-    PlatformDispatcher.instance.onError = (error, stack) {
-      if (error.toString().contains('DiagnosticsNode') ||
-          error.toString().contains('LegacyJavaScriptObject')) {
-        return true; // Error handled to prevent hot reload crash on web
-      }
-      return false;
-    };
-  }
-
-  // Initialize Hive for Offline Data Storage
   try {
-    await Hive.initFlutter();
+    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   } catch (e) {
-    debugPrint("Hive init info: $e");
+    runApp(_StartupErrorApp(error: e));
+    return;
   }
 
-  // Initialize Firebase safely without duplicate app errors on hot restart
-  try {
-    if (Firebase.apps.isEmpty) {
-      if (kIsWeb) {
-        await Firebase.initializeApp(options: _webFirebaseOptions);
-      } else {
-        await Firebase.initializeApp();
-        await NotificationService.instance.initialize();
-      }
-    }
-  } catch (e) {
-    debugPrint("Firebase initialization info: $e");
-  }
+  final prefs = await SharedPreferences.getInstance();
 
   runApp(
-    const ProviderScope(
-      child: EcoSwapApp(),
+    ProviderScope(
+      overrides: [sharedPrefsProvider.overrideWithValue(prefs)],
+      // Show errors (e.g. missing permissions) immediately instead of
+      // silently retrying in the background.
+      retry: (retryCount, error) => null,
+      child: const EcoSwapApp(),
     ),
   );
 }
 
-final themeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.system);
-
-class EcoSwapApp extends ConsumerWidget {
-  const EcoSwapApp({super.key});
+class _StartupErrorApp extends StatelessWidget {
+  final Object error;
+  const _StartupErrorApp({required this.error});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final router = ref.watch(routerProvider);
-    final themeMode = ref.watch(themeModeProvider);
-
-    // Save FCM Token when user logs in on mobile
-    ref.listen(authStateProvider, (prev, next) {
-      final user = next.asData?.value;
-      if (user != null && !kIsWeb) {
-        NotificationService.instance.saveFcmToken(user.uid);
-      }
-    });
-
-    return MaterialApp.router(
-      title: 'EcoSwap',
+  Widget build(BuildContext context) {
+    return MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
-      darkTheme: AppTheme.darkTheme,
-      themeMode: themeMode,
-      routerConfig: router,
+      home: Scaffold(
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.error_outline_rounded, size: 56, color: Colors.redAccent),
+                const SizedBox(height: 16),
+                const Text(
+                  'EcoSwap could not start',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                Text('Firebase failed to initialise:\n$error', textAlign: TextAlign.center),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
