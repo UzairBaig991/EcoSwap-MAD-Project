@@ -1,35 +1,51 @@
 import 'package:intl/intl.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
-class AppFormatters {
-  AppFormatters._();
+class Fmt {
+  Fmt._();
 
-  static String formatDistance(double distanceInKm) {
-    if (distanceInKm < 1.0) {
-      final meters = (distanceInKm * 1000).round();
-      return '$meters m away';
-    }
-    return '${distanceInKm.toStringAsFixed(1)} km away';
+  static String price(double? value) {
+    if (value == null) return '';
+    final f = NumberFormat.currency(symbol: '\$', decimalDigits: value == value.roundToDouble() ? 0 : 2);
+    return f.format(value);
   }
 
-  static String formatCo2(double kg) {
-    if (kg >= 1000) {
-      final tons = kg / 1000;
-      return '${tons.toStringAsFixed(1)} tons CO₂ saved';
-    }
-    return '${kg.toStringAsFixed(1)} kg CO₂ saved';
+  static String co2(double kg) {
+    if (kg >= 1000) return '${(kg / 1000).toStringAsFixed(1)} t';
+    if (kg >= 100) return '${kg.toStringAsFixed(0)} kg';
+    return '${kg.toStringAsFixed(1)} kg';
   }
 
-  static String formatPrice(double price) {
-    final formatter = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
-    return formatter.format(price);
+  static String compact(num value) => NumberFormat.compact().format(value);
+
+  static String timeAgo(DateTime date) => timeago.format(date);
+
+  static String date(DateTime date) => DateFormat('d MMM yyyy').format(date);
+
+  static String time(DateTime date) => DateFormat('HH:mm').format(date);
+
+  static String chatTime(DateTime date) {
+    final now = DateTime.now();
+    final sameDay = now.year == date.year && now.month == date.month && now.day == date.day;
+    if (sameDay) return DateFormat('HH:mm').format(date);
+    if (now.difference(date).inDays < 7) return DateFormat('EEE').format(date);
+    return DateFormat('d MMM').format(date);
   }
 
-  static String formatTimeAgo(DateTime dateTime) {
-    return timeago.format(dateTime);
+  static String dayHeader(DateTime date) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(date.year, date.month, date.day);
+    final diff = today.difference(day).inDays;
+    if (diff == 0) return 'Today';
+    if (diff == 1) return 'Yesterday';
+    return DateFormat('EEEE, d MMM').format(date);
   }
 
-  static String formatDate(DateTime dateTime) {
-    return DateFormat('MMM d, yyyy').format(dateTime);
+  static String initials(String name) {
+    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    if (parts.isEmpty) return '?';
+    if (parts.length == 1) return parts.first[0].toUpperCase();
+    return (parts.first[0] + parts.last[0]).toUpperCase();
   }
 }
