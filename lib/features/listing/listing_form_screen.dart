@@ -1,0 +1,522 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/constants/app_constants.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/utils/image_utils.dart';
+import '../../core/utils/ui_helpers.dart';
+import '../../core/widgets/app_image.dart';
+import '../../core/widgets/state_views.dart';
+import '../../data/models/listing_model.dart';
+import '../../data/providers.dart';
+
+/// A photo that is either already saved (a URL) or newly picked (bytes).
+class _Photo {
+  final String? saved;
+  final Uint8List? bytes;
+  const _Photo.saved(String this.saved) : bytes = null;
+  const _Photo.picked(Uint8List this.bytes) : saved = null;
+}
+
+/// Create a new listing, or edit an existing one when [listingId] is given.
+class ListingFormScreen extends ConsumerStatefulWidget {
+  final String? listingId;
+  const ListingFormScreen({super.key, this.listingId});
+
+  @override
+  ConsumerState<ListingFormScreen> createState() => _ListingFormScreenState();
+}
+
+class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _title = TextEditingController();
+  final _description = TextEditingController();
+  final _price = TextEditingController();
+  final _swapFor = TextEditingController();
+  final _address = TextEditingController();
+
+  final List<_Photo> _photos = [];
+  String? _category;
+  String _condition = 'Good';
+  String _type = AppConstants.typeFree;
+
+  ListingModel? _original;
+  bool _loadingOriginal = false;
+  Object? _loadError;
+  bool _saving = false;
+  bool _pickingPhotos = false;
+
+  bool get _isEdit => widget.listingId != null;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_isEdit) {
+      _loadOriginal();
+    } else {
+      _address.text = ref.read(currentUserProvider).value?.city ?? '';
+    }
+  }
+
+  Future<void> _loadOriginal() async {
+    setState(() => _loadingOriginal = true);
+    try {
+      final listing = await ref.read(listingProvider(widget.listingId!).future);
+      if (listing == null) throw Exception('This item no longer exists.');
+      _original = listing;
+      _title.text = listing.title;
+      _description.text = listing.description;
+      _price.text = listing.price == null
+          ? ''
+          : listing.price!.toStringAsFixed(listing.price! % 1 == 0 ? 0 : 2);
+      _swapFor.text = listing.swapFor;
+      _address.text = listing.address;
+      _category = AppConstants.categories.any((c) => c.name == listing.category) ? listing.category : 'Other';
+      _condition = AppConstants.conditions.contains(listing.condition) ? listing.condition : 'Good';
+      _type = AppConstants.listingTypes.contains(listing.type) ? listing.type : AppConstants.typeFree;
+      _photos.addAll(listing.images.map(_Photo.saved));
+    } catch (e) {
+      _loadError = e;
+    }
+    if (mounted) setState(() => _loadingOriginal = false);
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _description.dispose();
+    _price.dispose();
+    _swapFor.dispose();
+    _address.dispose();
+    super.dispose();
+  }
+
+  Future<void> _addPhotos() async {
+    final remaining = AppConstants.maxListingImages - _photos.length;
+    if (remaining <= 0) return;
+    setState(() => _pickingPhotos = true);
+    try {
+      final picked = await ImageUtils.pickListingPhotos(limit: remaining);
+      if (mounted) setState(() => _photos.addAll(picked.map(_Photo.picked)));
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _pickingPhotos = false);
+    }
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    if (_category == null) {
+      showError(context, 'Please choose a category.');
+      return;
+    }
+    if (_photos.isEmpty) {
+      showError(context, 'Add at least one photo so people can see your item.');
+      return;
+    }
+    final me = ref.read(currentUserProvider).value;
+    if (me == null) {
+      showError(context, 'Your profile is still loading. Please try again in a moment.');
+      return;
+    }
+
+    FocusScope.of(context).unfocus();
+    setState(() => _saving = true);
+
+    final draft = ListingModel(
+      id: _original?.id ?? '',
+      ownerId: _original?.ownerId ?? me.uid,
+      ownerName: _original?.ownerName ?? me.displayName,
+      ownerPhotoUrl: (me.photoUrl?.startsWith('http') ?? false) ? me.photoUrl : null,
+      title: _title.text.trim(),
+      description: _description.text.trim(),
+      category: _category!,
+      condition: _condition,
+      type: _type,
+      price: _type == AppConstants.typePaid ? double.tryParse(_price.text.trim()) : null,
+      swapFor: _type == AppConstants.typeSwap ? _swapFor.text.trim() : '',
+      address: _address.text.trim(),
+      createdAt: _original?.createdAt ?? DateTime.now(),
+      updatedAt: DateTime.now(),
+    );
+
+    final newPhotos = _photos.where((p) => p.bytes != null).map((p) => p.bytes!).toList();
+    final repo = ref.read(listingRepositoryProvider);
+
+    try {
+      if (_isEdit) {
+        await repo.updateListing(
+          draft,
+          keptImages: _photos.where((p) => p.saved != null).map((p) => p.saved!).toList(),
+          newPhotos: newPhotos,
+        );
+        if (!mounted) return;
+        showSnack(context, 'Changes saved');
+        context.pop();
+      } else {
+        final id = await repo.createListing(draft, newPhotos);
+        if (!mounted) return;
+        showSnack(
+          context,
+          'Your item is live! +${AppConstants.pointsPerListingCreated} eco points',
+          icon: Icons.eco_rounded,
+        );
+        context.pushReplacement('/listing/$id');
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _saving = false);
+        showError(context, e);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    if (_loadingOriginal) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Edit item')),
+        body: const LoadingView(),
+      );
+    }
+    if (_loadError != null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Edit item')),
+        body: ErrorView(error: _loadError!),
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_isEdit ? 'Edit item' : 'Post an item'),
+        leading: IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => context.pop()),
+      ),
+      body: Form(
+        key: _formKey,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+              children: [
+                _SectionLabel('Photos', trailing: '${_photos.length}/${AppConstants.maxListingImages}'),
+                const SizedBox(height: 10),
+                _PhotoStrip(
+                  photos: _photos,
+                  picking: _pickingPhotos,
+                  onAdd: _photos.length < AppConstants.maxListingImages ? _addPhotos : null,
+                  onRemove: (i) => setState(() => _photos.removeAt(i)),
+                ),
+                const SizedBox(height: 24),
+                const _SectionLabel('How do you want to share it?'),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    for (final t in AppConstants.listingTypes) ...[
+                      Expanded(
+                        child: _TypeOption(
+                          type: t,
+                          selected: _type == t,
+                          onTap: () => setState(() => _type = t),
+                        ),
+                      ),
+                      if (t != AppConstants.listingTypes.last) const SizedBox(width: 10),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 24),
+                const _SectionLabel('Details'),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: _title,
+                  maxLength: 60,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(labelText: 'Title', hintText: 'e.g. Wooden bookshelf'),
+                  validator: (v) => (v == null || v.trim().length < 3) ? 'Please enter a title' : null,
+                ),
+                const SizedBox(height: 8),
+                TextFormField(
+                  controller: _description,
+                  maxLines: 5,
+                  minLines: 3,
+                  maxLength: 800,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(
+                    labelText: 'Description',
+                    hintText: 'Size, age, any defects, pickup times…',
+                    alignLabelWithHint: true,
+                  ),
+                ),
+                if (_type == AppConstants.typePaid) ...[
+                  const SizedBox(height: 8),
+                  TextFormField(
+                    controller: _price,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],
+                    decoration: const InputDecoration(
+                      labelText: 'Price',
+                      prefixIcon: Icon(Icons.attach_money_rounded),
+                    ),
+                    validator: (v) {
+                      final p = double.tryParse(v?.trim() ?? '');
+                      if (p == null || p <= 0) return 'Please enter a price';
+                      return null;
+                    },
+                  ),
+                ],
+                if (_type == AppConstants.typeSwap) ...[
+                  const SizedBox(height: 8),
+                  TextFormField(
+                    controller: _swapFor,
+                    maxLength: 100,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: const InputDecoration(
+                      labelText: 'What would you like in return?',
+                      hintText: 'e.g. Plants, books, or anything useful',
+                      prefixIcon: Icon(Icons.swap_horiz_rounded),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 8),
+                TextFormField(
+                  controller: _address,
+                  maxLength: 60,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(
+                    labelText: 'Pickup area',
+                    hintText: 'Neighbourhood or city',
+                    prefixIcon: Icon(Icons.place_outlined),
+                  ),
+                  validator: (v) =>
+                      (v == null || v.trim().isEmpty) ? 'Let people know where to pick it up' : null,
+                ),
+                const SizedBox(height: 16),
+                const _SectionLabel('Category'),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final c in AppConstants.categories)
+                      ChoiceChip(
+                        avatar: Icon(c.icon, size: 18),
+                        label: Text(c.name),
+                        selected: _category == c.name,
+                        onSelected: (_) => setState(() => _category = c.name),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                const _SectionLabel('Condition'),
+                const SizedBox(height: 10),
+                SegmentedButton<String>(
+                  segments: [
+                    for (final c in AppConstants.conditions) ButtonSegment(value: c, label: Text(c)),
+                  ],
+                  selected: {_condition},
+                  showSelectedIcon: false,
+                  onSelectionChanged: (s) => setState(() => _condition = s.first),
+                ),
+                const SizedBox(height: 32),
+                LoadingButton(
+                  label: _isEdit ? 'Save changes' : 'Post item',
+                  icon: _isEdit ? Icons.check_rounded : Icons.publish_rounded,
+                  loading: _saving,
+                  onPressed: _submit,
+                ),
+                if (!_isEdit) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    'By posting you agree to meet in safe, public places and to describe items honestly.',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionLabel extends StatelessWidget {
+  final String text;
+  final String? trailing;
+  const _SectionLabel(this.text, {this.trailing});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Expanded(child: Text(text, style: theme.textTheme.titleSmall)),
+        if (trailing != null)
+          Text(
+            trailing!,
+            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          ),
+      ],
+    );
+  }
+}
+
+class _PhotoStrip extends StatelessWidget {
+  final List<_Photo> photos;
+  final bool picking;
+  final VoidCallback? onAdd;
+  final ValueChanged<int> onRemove;
+
+  const _PhotoStrip({
+    required this.photos,
+    required this.picking,
+    required this.onAdd,
+    required this.onRemove,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SizedBox(
+      height: 110,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          if (onAdd != null)
+            Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: InkWell(
+                onTap: picking ? null : onAdd,
+                borderRadius: BorderRadius.circular(16),
+                child: Container(
+                  width: 110,
+                  decoration: BoxDecoration(
+                    color: scheme.primaryContainer.withValues(alpha: 0.5),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: scheme.primary.withValues(alpha: 0.5), width: 1.5),
+                  ),
+                  child: picking
+                      ? const Center(child: CircularProgressIndicator(strokeWidth: 2.4))
+                      : Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.add_photo_alternate_outlined, color: scheme.primary, size: 30),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Add photos',
+                              style: TextStyle(
+                                color: scheme.primary,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                ),
+              ),
+            ),
+          for (var i = 0; i < photos.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: Stack(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: SizedBox(
+                      width: 110,
+                      height: 110,
+                      child: photos[i].bytes != null
+                          ? Image.memory(photos[i].bytes!, fit: BoxFit.cover, cacheWidth: 300)
+                          : AppImage(photos[i].saved, cacheWidth: 300),
+                    ),
+                  ),
+                  if (i == 0)
+                    Positioned(
+                      left: 6,
+                      bottom: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.6),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Text(
+                          'Cover',
+                          style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                  Positioned(
+                    right: 4,
+                    top: 4,
+                    child: Material(
+                      color: Colors.black.withValues(alpha: 0.6),
+                      shape: const CircleBorder(),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () => onRemove(i),
+                        child: const Padding(
+                          padding: EdgeInsets.all(4),
+                          child: Icon(Icons.close_rounded, size: 16, color: Colors.white),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TypeOption extends StatelessWidget {
+  final String type;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _TypeOption({required this.type, required this.selected, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final color = AppColors.forType(type);
+    final (icon, hint) = switch (type) {
+      AppConstants.typeSwap => (Icons.swap_horiz_rounded, 'Trade it'),
+      AppConstants.typePaid => (Icons.sell_outlined, 'Set a price'),
+      _ => (Icons.volunteer_activism_outlined, 'Give away'),
+    };
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+        decoration: BoxDecoration(
+          color: selected ? color.withValues(alpha: 0.1) : scheme.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: selected ? color : scheme.outline, width: selected ? 1.8 : 1),
+        ),
+        child: Column(
+          children: [
+            Icon(icon, color: selected ? color : scheme.onSurfaceVariant),
+            const SizedBox(height: 6),
+            Text(
+              AppConstants.typeLabel(type),
+              style: TextStyle(fontWeight: FontWeight.w800, color: selected ? color : scheme.onSurface),
+            ),
+            Text(hint, style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant)),
+          ],
+        ),
+      ),
+    );
+  }
+}
