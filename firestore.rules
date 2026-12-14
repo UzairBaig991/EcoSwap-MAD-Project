@@ -1,0 +1,109 @@
+rules_version = '2';
+
+// Security rules for EcoSwap.
+// Publish: Firebase console > Firestore Database > Rules (paste & Publish),
+// or with the CLI: `firebase deploy --only firestore:rules`.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isUser(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function onlyChanges(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    // ---------------------------------------------------------------- users
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create: if isUser(uid);
+      allow update: if isUser(uid)
+        // When a swap is completed the owner rewards the receiver:
+        // other users may only increase these counters.
+        || (signedIn()
+            && onlyChanges(['ecoScore', 'totalCo2Saved', 'swapsCompleted'])
+            && request.resource.data.get('ecoScore', 0) > resource.data.get('ecoScore', 0));
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------- listings
+    match /listings/{listingId} {
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 100;
+
+      allow update: if signedIn() && (
+        // The owner can edit everything except ownership.
+        (resource.data.ownerId == request.auth.uid
+          && request.resource.data.ownerId == resource.data.ownerId)
+        // Anyone signed in can bump the view / favourite counters.
+        || onlyChanges(['viewCount'])
+        || onlyChanges(['favoriteCount'])
+      );
+
+      allow delete: if signedIn() && resource.data.ownerId == request.auth.uid;
+    }
+
+    // ------------------------------------------------------------ favorites
+    match /favorites/{uid}/listings/{listingId} {
+      allow read, write: if isUser(uid);
+    }
+
+    // ---------------------------------------------------------------- chats
+    match /chats/{chatId} {
+      // `resource == null` lets the app check whether a chat exists yet.
+      allow get: if signedIn()
+        && (resource == null || request.auth.uid in resource.data.participants);
+      allow list: if signedIn() && request.auth.uid in resource.data.participants;
+
+      allow create: if signedIn()
+        && request.auth.uid in request.resource.data.participants
+        && request.resource.data.participants.size() == 2;
+
+      allow update: if signedIn()
+        && request.auth.uid in resource.data.participants
+        && request.resource.data.participants == resource.data.participants;
+
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        function isParticipant() {
+          return request.auth.uid in
+            get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
+        }
+
+        allow read: if signedIn() && isParticipant();
+        allow create: if signedIn()
+          && isParticipant()
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 2000;
+        allow update, delete: if false;
+      }
+    }
+
+    // -------------------------------------------------------------- reviews
+    match /reviews/{reviewId} {
+      allow read: if signedIn();
+      // One review per reviewer per listing (document id = listingId_uid).
+      allow create: if signedIn()
+        && request.resource.data.fromUserId == request.auth.uid
+        && request.resource.data.toUserId != request.auth.uid
+        && reviewId == request.resource.data.listingId + '_' + request.auth.uid
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5;
+      allow update, delete: if false;
+    }
+  }
+}
