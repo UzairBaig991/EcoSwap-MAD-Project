@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -34,13 +35,14 @@ class _CompleteSwapSheetState extends ConsumerState<_CompleteSwapSheet> {
     try {
       await ref.read(listingRepositoryProvider).completeListing(widget.listing, receiverId: _receiverId);
       if (!mounted) return;
-      Navigator.pop(context);
+      HapticFeedback.mediumImpact();
       showSnack(
         context,
         'Great job! +${AppConstants.pointsPerSwapCompleted} eco points and '
-        '${Fmt.co2(AppConstants.co2For(widget.listing.category))} CO₂ saved.',
+        '${Fmt.co2(widget.listing.impactKg)} CO₂ saved.',
         icon: Icons.eco_rounded,
       );
+      Navigator.pop(context);
     } catch (e) {
       if (mounted) {
         setState(() => _loading = false);
@@ -70,7 +72,36 @@ class _CompleteSwapSheetState extends ConsumerState<_CompleteSwapSheet> {
               'Who received "${widget.listing.title}"? They will earn eco points too and can leave you a review.',
               style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.primaryContainer,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.eco_rounded, color: theme.colorScheme.primary),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'You will earn +${AppConstants.pointsPerSwapCompleted} points and save '
+                      '~${Fmt.co2(widget.listing.impactKg)} CO₂.',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onPrimaryContainer,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
             const SizedBox(height: 16),
+            if (chats.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text('Who received it?', style: theme.textTheme.titleSmall),
+              ),
             ConstrainedBox(
               constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.4),
               child: ListView(
@@ -85,14 +116,20 @@ class _CompleteSwapSheetState extends ConsumerState<_CompleteSwapSheet> {
                       ),
                       title: chat.otherUserName(myUid),
                       subtitle: 'From your chats',
-                      onTap: () => setState(() => _receiverId = chat.otherUserId(myUid)),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _receiverId = chat.otherUserId(myUid));
+                      },
                     ),
                   _ChoiceTile(
                     selected: _receiverId == null,
                     leading: const CircleAvatar(child: Icon(Icons.person_off_outlined)),
                     title: 'Someone outside EcoSwap',
                     subtitle: 'Only you get the points',
-                    onTap: () => setState(() => _receiverId = null),
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      setState(() => _receiverId = null);
+                    },
                   ),
                 ],
               ),
@@ -195,8 +232,13 @@ class _ReviewSheetState extends ConsumerState<_ReviewSheet> {
             comment: _comment.text.trim(),
           );
       if (!mounted) return;
+      HapticFeedback.mediumImpact();
+      showSnack(
+        context,
+        'Thanks for your review! +${AppConstants.pointsPerReviewGiven} eco points',
+        icon: Icons.star_rounded,
+      );
       Navigator.pop(context);
-      showSnack(context, 'Thanks for your review!');
     } catch (e) {
       if (mounted) {
         setState(() => _loading = false);
@@ -209,7 +251,7 @@ class _ReviewSheetState extends ConsumerState<_ReviewSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     const labels = ['Poor', 'Fair', 'Good', 'Great', 'Excellent'];
-    return Padding(
+    return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(24, 0, 24, 24 + MediaQuery.viewInsetsOf(context).bottom),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -227,15 +269,33 @@ class _ReviewSheetState extends ConsumerState<_ReviewSheet> {
             children: List.generate(5, (i) {
               return IconButton(
                 iconSize: 40,
-                onPressed: () => setState(() => _rating = i + 1),
-                icon: Icon(
-                  i < _rating ? Icons.star_rounded : Icons.star_outline_rounded,
-                  color: const Color(0xFFF5B100),
+                tooltip: '${i + 1} ${i == 0 ? 'star' : 'stars'}',
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  setState(() => _rating = i + 1);
+                },
+                icon: AnimatedScale(
+                  scale: i < _rating ? 1.08 : 0.92,
+                  duration: const Duration(milliseconds: 160),
+                  curve: Curves.easeOutBack,
+                  child: Icon(
+                    i < _rating ? Icons.star_rounded : Icons.star_outline_rounded,
+                    color: const Color(0xFFF5B100),
+                  ),
                 ),
               );
             }),
           ),
-          Center(child: Text(labels[_rating - 1], style: theme.textTheme.titleSmall)),
+          Center(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 160),
+              child: Text(
+                labels[_rating - 1],
+                key: ValueKey(_rating),
+                style: theme.textTheme.titleSmall?.copyWith(color: const Color(0xFFDB9A00)),
+              ),
+            ),
+          ),
           const SizedBox(height: 16),
           TextField(
             controller: _comment,
@@ -245,7 +305,12 @@ class _ReviewSheetState extends ConsumerState<_ReviewSheet> {
             decoration: const InputDecoration(hintText: 'Share a few words (optional)'),
           ),
           const SizedBox(height: 8),
-          LoadingButton(label: 'Submit review', loading: _loading, onPressed: _submit),
+          LoadingButton(
+            label: 'Submit review',
+            icon: Icons.send_rounded,
+            loading: _loading,
+            onPressed: _submit,
+          ),
         ],
       ),
     );

@@ -46,6 +46,29 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
   Uint8List? _newPhoto;
   bool _removePhoto = false;
   bool _saving = false;
+  bool _picking = false;
+
+  bool get _hasChanges =>
+      _newPhoto != null ||
+      _removePhoto ||
+      _name.text.trim() != widget.user.displayName ||
+      _city.text.trim() != widget.user.city ||
+      _bio.text.trim() != widget.user.bio;
+
+  Future<void> _close() async {
+    if (_saving) return;
+    if (_hasChanges) {
+      final discard = await confirmDialog(
+        context,
+        title: 'Discard your changes?',
+        message: 'Your profile edits have not been saved yet.',
+        confirmLabel: 'Discard',
+        destructive: true,
+      );
+      if (!discard || !mounted) return;
+    }
+    context.pop();
+  }
 
   @override
   void dispose() {
@@ -56,6 +79,8 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
   }
 
   Future<void> _pickPhoto() async {
+    if (_picking) return;
+    setState(() => _picking = true);
     try {
       final bytes = await ImageUtils.pickAvatar();
       if (bytes != null && mounted) {
@@ -66,11 +91,18 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
       }
     } catch (e) {
       if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _picking = false);
     }
   }
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
+    if (!_hasChanges) {
+      context.pop();
+      return;
+    }
+    FocusScope.of(context).unfocus();
     setState(() => _saving = true);
     try {
       final photoChanged = _newPhoto != null || _removePhoto;
@@ -100,91 +132,143 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
     final scheme = Theme.of(context).colorScheme;
     final hasPhoto = !_removePhoto && (_newPhoto != null || widget.user.photoUrl != null);
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Edit profile')),
-      body: Form(
-        key: _formKey,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-              children: [
-                Center(
-                  child: Stack(
-                    children: [
-                      _newPhoto != null
-                          ? CircleAvatar(radius: 56, backgroundImage: MemoryImage(_newPhoto!))
-                          : UserAvatar(
-                              photoUrl: _removePhoto ? null : widget.user.photoUrl,
-                              name: _name.text.isEmpty ? widget.user.displayName : _name.text,
-                              size: 112,
+    return PopScope(
+      canPop: !_saving && !_hasChanges,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _close();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Edit profile'),
+          leading: IconButton(tooltip: 'Back', icon: const Icon(Icons.arrow_back_rounded), onPressed: _close),
+        ),
+        body: Form(
+          key: _formKey,
+          onChanged: () => setState(() {}),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+                children: [
+                  Center(
+                    child: Stack(
+                      children: [
+                        GestureDetector(
+                          onTap: _pickPhoto,
+                          child: Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(color: scheme.primary.withValues(alpha: 0.4), width: 2),
                             ),
-                      Positioned(
-                        right: 0,
-                        bottom: 0,
-                        child: Material(
-                          color: scheme.primary,
-                          shape: const CircleBorder(),
-                          child: InkWell(
-                            customBorder: const CircleBorder(),
-                            onTap: _pickPhoto,
-                            child: Padding(
-                              padding: const EdgeInsets.all(9),
-                              child: Icon(Icons.photo_camera_rounded, size: 20, color: scheme.onPrimary),
+                            child: AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 250),
+                              child: _picking
+                                  ? SizedBox(
+                                      key: const ValueKey('loading'),
+                                      width: 112,
+                                      height: 112,
+                                      child: Center(
+                                        child: CircularProgressIndicator(
+                                          color: scheme.primary,
+                                          strokeWidth: 2.5,
+                                        ),
+                                      ),
+                                    )
+                                  : _newPhoto != null
+                                  ? CircleAvatar(
+                                      key: ValueKey(identityHashCode(_newPhoto)),
+                                      radius: 56,
+                                      backgroundImage: MemoryImage(_newPhoto!),
+                                    )
+                                  : UserAvatar(
+                                      key: ValueKey('avatar-$_removePhoto'),
+                                      photoUrl: _removePhoto ? null : widget.user.photoUrl,
+                                      name: _name.text.trim().isEmpty ? widget.user.displayName : _name.text,
+                                      size: 112,
+                                    ),
                             ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (hasPhoto)
-                  Center(
-                    child: TextButton(
-                      onPressed: () => setState(() {
-                        _newPhoto = null;
-                        _removePhoto = true;
-                      }),
-                      child: const Text('Remove photo'),
+                        Positioned(
+                          right: 0,
+                          bottom: 0,
+                          child: Material(
+                            color: scheme.primary,
+                            shape: const CircleBorder(),
+                            child: InkWell(
+                              customBorder: const CircleBorder(),
+                              onTap: _pickPhoto,
+                              child: Padding(
+                                padding: const EdgeInsets.all(9),
+                                child: Icon(Icons.photo_camera_rounded, size: 20, color: scheme.onPrimary),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                const SizedBox(height: 20),
-                TextFormField(
-                  controller: _name,
-                  maxLength: 40,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(
-                    labelText: 'Name',
-                    prefixIcon: Icon(Icons.person_outline_rounded),
+                  const SizedBox(height: 8),
+                  Center(
+                    child: Text(
+                      'Tap your photo to change it',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
                   ),
-                  validator: (v) => (v == null || v.trim().length < 2) ? 'Please enter your name' : null,
-                ),
-                const SizedBox(height: 8),
-                TextFormField(
-                  controller: _city,
-                  maxLength: 40,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(
-                    labelText: 'City or neighbourhood',
-                    prefixIcon: Icon(Icons.place_outlined),
+                  if (hasPhoto)
+                    Center(
+                      child: TextButton(
+                        onPressed: () => setState(() {
+                          _newPhoto = null;
+                          _removePhoto = true;
+                        }),
+                        child: const Text('Remove photo'),
+                      ),
+                    ),
+                  const SizedBox(height: 20),
+                  TextFormField(
+                    controller: _name,
+                    maxLength: 40,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: const InputDecoration(
+                      labelText: 'Name',
+                      prefixIcon: Icon(Icons.person_outline_rounded),
+                    ),
+                    validator: (v) => (v == null || v.trim().length < 2) ? 'Please enter your name' : null,
                   ),
-                ),
-                const SizedBox(height: 8),
-                TextFormField(
-                  controller: _bio,
-                  maxLength: 160,
-                  maxLines: 3,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
-                    labelText: 'About you',
-                    hintText: 'What do you like to swap?',
-                    alignLabelWithHint: true,
+                  const SizedBox(height: 8),
+                  TextFormField(
+                    controller: _city,
+                    maxLength: 40,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: const InputDecoration(
+                      labelText: 'City or neighbourhood',
+                      prefixIcon: Icon(Icons.place_outlined),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 24),
-                LoadingButton(label: 'Save changes', loading: _saving, onPressed: _save),
-              ],
+                  const SizedBox(height: 8),
+                  TextFormField(
+                    controller: _bio,
+                    maxLength: 160,
+                    maxLines: 3,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: const InputDecoration(
+                      labelText: 'About you',
+                      hintText: 'What do you like to swap?',
+                      alignLabelWithHint: true,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  LoadingButton(
+                    label: 'Save changes',
+                    icon: Icons.check_rounded,
+                    loading: _saving,
+                    onPressed: _save,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
