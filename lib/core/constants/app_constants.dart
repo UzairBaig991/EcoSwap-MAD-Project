@@ -1,62 +1,66 @@
+import 'package:material_ui/material_ui.dart';
+
 class AppConstants {
   AppConstants._();
 
   static const String appName = 'EcoSwap';
-  static const String appTagline = 'Swap items, save money, help the planet';
+  static const String appTagline = 'Give, swap & reuse with your neighbours';
+  static const String appVersion = '2.0.0';
 
-  // Map & Location
-  static const double defaultLatitude = 37.7749;
-  static const double defaultLongitude = -122.4194;
-  static const double defaultRadiusKm = 10.0;
-  static const List<double> radiusOptions = [5.0, 10.0, 25.0, 50.0];
-
-  // Listing Categories
-  static const List<String> categories = [
-    'Electronics',
-    'Clothing',
-    'Furniture',
-    'Food',
-    'Books',
-    'Services',
-    'Other',
-  ];
-
-  // Listing Conditions
-  static const List<String> conditions = [
-    'New',
-    'Like New',
-    'Good',
-    'Fair',
-  ];
-
-  // Listing Types
-  static const List<String> listingTypes = [
-    'Free',
-    'Swap',
-    'Paid',
-  ];
-
-  // CO2 Estimation reference values (in kg per item re-used)
-  static const Map<String, double> co2SavedPerCategory = {
-    'Electronics': 25.0,
-    'Clothing': 8.0,
-    'Furniture': 45.0,
-    'Food': 2.5,
-    'Books': 3.0,
-    'Services': 5.0,
-    'Other': 10.0,
-  };
-
-  // Points system
+  // Gamification
   static const int pointsPerListingCreated = 10;
-  static const int pointsPerListingCompleted = 50;
+  static const int pointsPerSwapCompleted = 50;
   static const int pointsPerReviewGiven = 5;
 
-  // Max image count for listings
-  static const int maxListingImages = 5;
-  static const int minListingImages = 1;
+  // Listing photos
+  static const int maxListingImages = 4;
 
-  // Hive Box Names
-  static const String favoritesBox = 'favorites_box';
-  static const String settingsBox = 'settings_box';
+  // Listing types (stored values). "Paid" is kept for compatibility with
+  // existing documents and is shown to users as "Sell".
+  static const String typeFree = 'Free';
+  static const String typeSwap = 'Swap';
+  static const String typePaid = 'Paid';
+  static const List<String> listingTypes = [typeFree, typeSwap, typePaid];
+
+  static String typeLabel(String type) => type == typePaid ? 'Sell' : type;
+
+  // Listing statuses
+  static const String statusActive = 'Active';
+  static const String statusReserved = 'Reserved';
+  static const String statusCompleted = 'Completed';
+  static const String statusDeleted = 'Deleted';
+
+  /// Older versions of the app used "Claimed" for reserved items.
+  static String normalizeStatus(String status) => status == 'Claimed' ? statusReserved : status;
+
+  static const List<String> conditions = ['New', 'Like New', 'Good', 'Fair'];
+
+  static const List<ListingCategory> categories = [
+    ListingCategory('Electronics', Icons.devices_other_rounded, 25),
+    ListingCategory('Clothing', Icons.checkroom_rounded, 8),
+    ListingCategory('Furniture', Icons.chair_rounded, 45),
+    ListingCategory('Books', Icons.menu_book_rounded, 3),
+    ListingCategory('Home & Kitchen', Icons.blender_rounded, 12),
+    ListingCategory('Sports', Icons.sports_basketball_rounded, 15),
+    ListingCategory('Kids & Toys', Icons.toys_rounded, 6),
+    ListingCategory('Plants', Icons.local_florist_rounded, 2),
+    ListingCategory('Food', Icons.lunch_dining_rounded, 2.5),
+    ListingCategory('Other', Icons.category_rounded, 10),
+  ];
+
+  static ListingCategory categoryOf(String name) {
+    return categories.firstWhere((c) => c.name == name, orElse: () => categories.last);
+  }
+
+  /// Rough estimate of CO2 (kg) avoided by re-using an item of [category]
+  /// instead of buying it new.
+  static double co2For(String category) => categoryOf(category).co2Kg;
+}
+
+class ListingCategory {
+  final String name;
+  final IconData icon;
+  final double co2Kg;
+
+  const ListingCategory(this.name, this.icon, this.co2Kg);
 }
