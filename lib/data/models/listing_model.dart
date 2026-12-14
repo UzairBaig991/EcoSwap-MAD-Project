@@ -1,54 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:equatable/equatable.dart';
 
-class ListingLocation extends Equatable {
-  final double lat;
-  final double lng;
-  final String geohash;
-  final String address;
+import '../../core/constants/app_constants.dart';
+import 'model_utils.dart';
 
-  const ListingLocation({
-    required this.lat,
-    required this.lng,
-    required this.geohash,
-    required this.address,
-  });
-
-  factory ListingLocation.fromJson(Map<String, dynamic> json) {
-    return ListingLocation(
-      lat: (json['lat'] as num?)?.toDouble() ?? 0.0,
-      lng: (json['lng'] as num?)?.toDouble() ?? 0.0,
-      geohash: json['geohash'] as String? ?? '',
-      address: json['address'] as String? ?? 'Nearby',
-    );
-  }
-
-  Map<String, dynamic> toJson() => {
-        'lat': lat,
-        'lng': lng,
-        'geohash': geohash,
-        'address': address,
-      };
-
-  ListingLocation copyWith({
-    double? lat,
-    double? lng,
-    String? geohash,
-    String? address,
-  }) {
-    return ListingLocation(
-      lat: lat ?? this.lat,
-      lng: lng ?? this.lng,
-      geohash: geohash ?? this.geohash,
-      address: address ?? this.address,
-    );
-  }
-
-  @override
-  List<Object?> get props => [lat, lng, geohash, address];
-}
-
-class ListingModel extends Equatable {
+class ListingModel {
   final String id;
   final String ownerId;
   final String ownerName;
@@ -57,18 +12,18 @@ class ListingModel extends Equatable {
   final String description;
   final String category;
   final String condition;
-  final String type; // Free, Swap, Paid
+  final String type; // Free | Swap | Paid
   final double? price;
+  final String swapFor;
   final List<String> images;
-  final ListingLocation location;
-  final String status; // Active, Claimed, Completed, Deleted
+  final String address;
+  final String status; // Active | Reserved | Completed | Deleted
   final String? claimedByUserId;
   final double carbonSavedEstimate;
-  final DateTime createdAt;
-  final DateTime updatedAt;
-  final DateTime? expiresAt;
   final int viewCount;
   final int favoriteCount;
+  final DateTime createdAt;
+  final DateTime updatedAt;
 
   const ListingModel({
     required this.id,
@@ -81,202 +36,115 @@ class ListingModel extends Equatable {
     required this.condition,
     required this.type,
     this.price,
-    required this.images,
-    required this.location,
-    this.status = 'Active',
+    this.swapFor = '',
+    this.images = const [],
+    this.address = '',
+    this.status = AppConstants.statusActive,
     this.claimedByUserId,
-    this.carbonSavedEstimate = 0.0,
-    required this.createdAt,
-    required this.updatedAt,
-    this.expiresAt,
+    this.carbonSavedEstimate = 0,
     this.viewCount = 0,
     this.favoriteCount = 0,
+    required this.createdAt,
+    required this.updatedAt,
   });
 
-  factory ListingModel.fromJson(Map<String, dynamic> json) {
-    return ListingModel(
-      id: json['id'] as String? ?? '',
-      ownerId: json['ownerId'] as String? ?? '',
-      ownerName: json['ownerName'] as String? ?? 'Anonymous',
-      ownerPhotoUrl: json['ownerPhotoUrl'] as String?,
-      title: json['title'] as String? ?? '',
-      description: json['description'] as String? ?? '',
-      category: json['category'] as String? ?? 'Other',
-      condition: json['condition'] as String? ?? 'Good',
-      type: json['type'] as String? ?? 'Free',
-      price: (json['price'] as num?)?.toDouble(),
-      images: List<String>.from(json['images'] ?? []),
-      location: ListingLocation.fromJson(json['location'] as Map<String, dynamic>? ?? {}),
-      status: json['status'] as String? ?? 'Active',
-      claimedByUserId: json['claimedByUserId'] as String?,
-      carbonSavedEstimate: (json['carbonSavedEstimate'] as num?)?.toDouble() ?? 0.0,
-      createdAt: json['createdAt'] != null
-          ? DateTime.parse(json['createdAt'].toString())
-          : DateTime.now(),
-      updatedAt: json['updatedAt'] != null
-          ? DateTime.parse(json['updatedAt'].toString())
-          : DateTime.now(),
-      expiresAt: json['expiresAt'] != null
-          ? DateTime.parse(json['expiresAt'].toString())
-          : null,
-      viewCount: (json['viewCount'] as num?)?.toInt() ?? 0,
-      favoriteCount: (json['favoriteCount'] as num?)?.toInt() ?? 0,
-    );
-  }
-
-  factory ListingModel.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
-    final data = doc.data() ?? {};
-    final locMap = data['location'] as Map<String, dynamic>? ?? {};
+  factory ListingModel.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
+    final d = doc.data() ?? const {};
+    final location = readMap(d['location']);
+    final rawImages = d['images'];
 
     return ListingModel(
       id: doc.id,
-      ownerId: data['ownerId'] as String? ?? '',
-      ownerName: data['ownerName'] as String? ?? 'Anonymous',
-      ownerPhotoUrl: data['ownerPhotoUrl'] as String?,
-      title: data['title'] as String? ?? '',
-      description: data['description'] as String? ?? '',
-      category: data['category'] as String? ?? 'Other',
-      condition: data['condition'] as String? ?? 'Good',
-      type: data['type'] as String? ?? 'Free',
-      price: (data['price'] as num?)?.toDouble(),
-      images: List<String>.from(data['images'] ?? []),
-      location: ListingLocation(
-        lat: (locMap['lat'] as num?)?.toDouble() ?? 0.0,
-        lng: (locMap['lng'] as num?)?.toDouble() ?? 0.0,
-        geohash: locMap['geohash'] as String? ?? '',
-        address: locMap['address'] as String? ?? 'Nearby',
-      ),
-      status: data['status'] as String? ?? 'Active',
-      claimedByUserId: data['claimedByUserId'] as String?,
-      carbonSavedEstimate: (data['carbonSavedEstimate'] as num?)?.toDouble() ?? 0.0,
-      createdAt: (data['createdAt'] is Timestamp)
-          ? (data['createdAt'] as Timestamp).toDate()
-          : DateTime.tryParse(data['createdAt']?.toString() ?? '') ?? DateTime.now(),
-      updatedAt: (data['updatedAt'] is Timestamp)
-          ? (data['updatedAt'] as Timestamp).toDate()
-          : DateTime.tryParse(data['updatedAt']?.toString() ?? '') ?? DateTime.now(),
-      expiresAt: (data['expiresAt'] is Timestamp)
-          ? (data['expiresAt'] as Timestamp).toDate()
-          : null,
-      viewCount: (data['viewCount'] as num?)?.toInt() ?? 0,
-      favoriteCount: (data['favoriteCount'] as num?)?.toInt() ?? 0,
+      ownerId: readString(d['ownerId']),
+      ownerName: readString(d['ownerName'], 'EcoSwapper'),
+      ownerPhotoUrl: readNullableString(d['ownerPhotoUrl']),
+      title: readString(d['title'], 'Untitled item'),
+      description: readString(d['description']),
+      category: readString(d['category'], 'Other'),
+      condition: readString(d['condition'], 'Good'),
+      type: readString(d['type'], AppConstants.typeFree),
+      price: d['price'] is num ? (d['price'] as num).toDouble() : null,
+      swapFor: readString(d['swapFor']),
+      images: rawImages is List ? rawImages.whereType<String>().toList() : const [],
+      address: readString(d['address'], readString(location['address'])),
+      status: AppConstants.normalizeStatus(readString(d['status'], AppConstants.statusActive)),
+      claimedByUserId: readNullableString(d['claimedByUserId']),
+      carbonSavedEstimate: readDouble(d['carbonSavedEstimate']),
+      viewCount: readInt(d['viewCount']),
+      favoriteCount: readInt(d['favoriteCount']),
+      createdAt: readDate(d['createdAt']),
+      updatedAt: readDate(d['updatedAt']),
     );
   }
 
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'ownerId': ownerId,
-        'ownerName': ownerName,
-        'ownerPhotoUrl': ownerPhotoUrl,
-        'title': title,
-        'description': description,
-        'category': category,
-        'condition': condition,
-        'type': type,
-        'price': price,
-        'images': images,
-        'location': location.toJson(),
-        'status': status,
-        'claimedByUserId': claimedByUserId,
-        'carbonSavedEstimate': carbonSavedEstimate,
-        'createdAt': createdAt.toIso8601String(),
-        'updatedAt': updatedAt.toIso8601String(),
-        'expiresAt': expiresAt?.toIso8601String(),
-        'viewCount': viewCount,
-        'favoriteCount': favoriteCount,
-      };
+  /// Fields the owner may edit. Counters and status are managed separately.
+  Map<String, dynamic> toEditableMap() => {
+    'title': title,
+    'description': description,
+    'category': category,
+    'condition': condition,
+    'type': type,
+    'price': type == AppConstants.typePaid ? price : null,
+    'swapFor': type == AppConstants.typeSwap ? swapFor : '',
+    'images': images,
+    'address': address,
+    // Kept for compatibility with documents written by older app versions.
+    'location': {'address': address},
+    'carbonSavedEstimate': AppConstants.co2For(category),
+    'updatedAt': FieldValue.serverTimestamp(),
+  };
 
-  Map<String, dynamic> toFirestore() {
-    return {
-      'ownerId': ownerId,
-      'ownerName': ownerName,
-      'ownerPhotoUrl': ownerPhotoUrl,
-      'title': title,
-      'description': description,
-      'category': category,
-      'condition': condition,
-      'type': type,
-      'price': price,
-      'images': images,
-      'location': location.toJson(),
-      'status': status,
-      'claimedByUserId': claimedByUserId,
-      'carbonSavedEstimate': carbonSavedEstimate,
-      'createdAt': Timestamp.fromDate(createdAt),
-      'updatedAt': Timestamp.fromDate(updatedAt),
-      'expiresAt': expiresAt != null ? Timestamp.fromDate(expiresAt!) : null,
-      'viewCount': viewCount,
-      'favoriteCount': favoriteCount,
-    };
-  }
+  Map<String, dynamic> toNewDocument() => {
+    ...toEditableMap(),
+    'ownerId': ownerId,
+    'ownerName': ownerName,
+    'ownerPhotoUrl': ownerPhotoUrl,
+    'status': AppConstants.statusActive,
+    'claimedByUserId': null,
+    'viewCount': 0,
+    'favoriteCount': 0,
+    'createdAt': FieldValue.serverTimestamp(),
+  };
+
+  bool get isActive => status == AppConstants.statusActive;
+  bool get isReserved => status == AppConstants.statusReserved;
+  bool get isCompleted => status == AppConstants.statusCompleted;
+  bool get isVisible => status != AppConstants.statusDeleted;
+
+  String? get coverImage => images.isEmpty ? null : images.first;
 
   ListingModel copyWith({
-    String? id,
-    String? ownerId,
-    String? ownerName,
-    String? ownerPhotoUrl,
     String? title,
     String? description,
     String? category,
     String? condition,
     String? type,
     double? price,
+    String? swapFor,
     List<String>? images,
-    ListingLocation? location,
-    String? status,
-    String? claimedByUserId,
-    double? carbonSavedEstimate,
-    DateTime? createdAt,
-    DateTime? updatedAt,
-    DateTime? expiresAt,
-    int? viewCount,
-    int? favoriteCount,
+    String? address,
   }) {
     return ListingModel(
-      id: id ?? this.id,
-      ownerId: ownerId ?? this.ownerId,
-      ownerName: ownerName ?? this.ownerName,
-      ownerPhotoUrl: ownerPhotoUrl ?? this.ownerPhotoUrl,
+      id: id,
+      ownerId: ownerId,
+      ownerName: ownerName,
+      ownerPhotoUrl: ownerPhotoUrl,
       title: title ?? this.title,
       description: description ?? this.description,
       category: category ?? this.category,
       condition: condition ?? this.condition,
       type: type ?? this.type,
       price: price ?? this.price,
+      swapFor: swapFor ?? this.swapFor,
       images: images ?? this.images,
-      location: location ?? this.location,
-      status: status ?? this.status,
-      claimedByUserId: claimedByUserId ?? this.claimedByUserId,
-      carbonSavedEstimate: carbonSavedEstimate ?? this.carbonSavedEstimate,
-      createdAt: createdAt ?? this.createdAt,
-      updatedAt: updatedAt ?? this.updatedAt,
-      expiresAt: expiresAt ?? this.expiresAt,
-      viewCount: viewCount ?? this.viewCount,
-      favoriteCount: favoriteCount ?? this.favoriteCount,
+      address: address ?? this.address,
+      status: status,
+      claimedByUserId: claimedByUserId,
+      carbonSavedEstimate: carbonSavedEstimate,
+      viewCount: viewCount,
+      favoriteCount: favoriteCount,
+      createdAt: createdAt,
+      updatedAt: updatedAt,
     );
   }
-
-  @override
-  List<Object?> get props => [
-        id,
-        ownerId,
-        ownerName,
-        ownerPhotoUrl,
-        title,
-        description,
-        category,
-        condition,
-        type,
-        price,
-        images,
-        location,
-        status,
-        claimedByUserId,
-        carbonSavedEstimate,
-        createdAt,
-        updatedAt,
-        expiresAt,
-        viewCount,
-        favoriteCount,
-      ];
 }
