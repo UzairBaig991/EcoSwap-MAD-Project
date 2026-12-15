@@ -38,6 +38,14 @@ final authStateProvider = StreamProvider<User?>(
 /// Uid of the signed-in user, or null.
 final currentUidProvider = Provider<String?>((ref) => ref.watch(authStateProvider).value?.uid);
 
+/// Opens [open] only while someone is signed in, and opens it again for every
+/// new sign-in. Signing out ends Firestore listeners with "permission denied",
+/// and without this they would stay broken for the next person signing in.
+Stream<T> _whileSignedIn<T>(Ref ref, Stream<T> Function() open) {
+  if (ref.watch(currentUidProvider) == null) return const Stream.empty();
+  return open();
+}
+
 /// Live profile document of the signed-in user. If the document is missing
 /// (e.g. the account was created by an older app version) it is created.
 final currentUserProvider = StreamProvider<UserModel?>((ref) {
@@ -55,11 +63,11 @@ final currentUserProvider = StreamProvider<UserModel?>((ref) {
 });
 
 final userProvider = StreamProvider.family<UserModel?, String>(
-  (ref, uid) => ref.watch(userRepositoryProvider).watchUser(uid),
+  (ref, uid) => _whileSignedIn(ref, () => ref.watch(userRepositoryProvider).watchUser(uid)),
 );
 
 final leaderboardProvider = StreamProvider<List<UserModel>>(
-  (ref) => ref.watch(userRepositoryProvider).watchLeaderboard(),
+  (ref) => _whileSignedIn(ref, () => ref.watch(userRepositoryProvider).watchLeaderboard()),
 );
 
 // ---------------------------------------------------------------------------
@@ -67,15 +75,15 @@ final leaderboardProvider = StreamProvider<List<UserModel>>(
 // ---------------------------------------------------------------------------
 
 final feedProvider = StreamProvider<List<ListingModel>>(
-  (ref) => ref.watch(listingRepositoryProvider).watchFeed(),
+  (ref) => _whileSignedIn(ref, () => ref.watch(listingRepositoryProvider).watchFeed()),
 );
 
 final listingProvider = StreamProvider.family<ListingModel?, String>(
-  (ref, id) => ref.watch(listingRepositoryProvider).watchListing(id),
+  (ref, id) => _whileSignedIn(ref, () => ref.watch(listingRepositoryProvider).watchListing(id)),
 );
 
 final userListingsProvider = StreamProvider.family<List<ListingModel>, String>(
-  (ref, uid) => ref.watch(listingRepositoryProvider).watchUserListings(uid),
+  (ref, uid) => _whileSignedIn(ref, () => ref.watch(listingRepositoryProvider).watchUserListings(uid)),
 );
 
 // ---------------------------------------------------------------------------
@@ -110,11 +118,11 @@ final unreadTotalProvider = Provider<int>((ref) {
 });
 
 final chatProvider = StreamProvider.family<ChatModel?, String>(
-  (ref, chatId) => ref.watch(chatRepositoryProvider).watchChat(chatId),
+  (ref, chatId) => _whileSignedIn(ref, () => ref.watch(chatRepositoryProvider).watchChat(chatId)),
 );
 
 final messagesProvider = StreamProvider.family<List<MessageModel>, String>(
-  (ref, chatId) => ref.watch(chatRepositoryProvider).watchMessages(chatId),
+  (ref, chatId) => _whileSignedIn(ref, () => ref.watch(chatRepositoryProvider).watchMessages(chatId)),
 );
 
 // ---------------------------------------------------------------------------
@@ -122,7 +130,7 @@ final messagesProvider = StreamProvider.family<List<MessageModel>, String>(
 // ---------------------------------------------------------------------------
 
 final reviewsForUserProvider = StreamProvider.family<List<ReviewModel>, String>(
-  (ref, uid) => ref.watch(reviewRepositoryProvider).watchReviewsFor(uid),
+  (ref, uid) => _whileSignedIn(ref, () => ref.watch(reviewRepositoryProvider).watchReviewsFor(uid)),
 );
 
 final hasReviewedProvider = StreamProvider.family<bool, String>((ref, listingId) {

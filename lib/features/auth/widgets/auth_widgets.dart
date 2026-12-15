@@ -49,30 +49,47 @@ class AuthLayout extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: showBack ? AppBar() : null,
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: FadeSlideIn(
-                offset: 24,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (!showBack) ...[const Center(child: AppLogo()), const SizedBox(height: 28)],
-                    Text(title, style: theme.textTheme.headlineMedium, textAlign: TextAlign.center),
-                    const SizedBox(height: 8),
-                    Text(
-                      subtitle,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                    ),
-                    const SizedBox(height: 32),
-                    ...children,
-                  ],
+      extendBodyBehindAppBar: true,
+      appBar: showBack ? AppBar(backgroundColor: Colors.transparent) : null,
+      body: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color.alphaBlend(
+                theme.colorScheme.primary.withValues(alpha: 0.14),
+                theme.scaffoldBackgroundColor,
+              ),
+              theme.scaffoldBackgroundColor,
+            ],
+            stops: const [0, 0.55],
+          ),
+        ),
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: FadeSlideIn(
+                  offset: 24,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (!showBack) ...[const Center(child: AppLogo()), const SizedBox(height: 28)],
+                      Text(title, style: theme.textTheme.headlineMedium, textAlign: TextAlign.center),
+                      const SizedBox(height: 8),
+                      Text(
+                        subtitle,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                      ),
+                      const SizedBox(height: 32),
+                      ...children,
+                    ],
+                  ),
                 ),
               ),
             ),

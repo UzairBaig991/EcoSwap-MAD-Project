@@ -15,6 +15,14 @@ class AuthRepository {
 
   bool _googleInitialized = false;
 
+  /// Name typed on the sign-up form. The app notices the new account before
+  /// [register] can save the name, so it is kept here for whichever call
+  /// creates the profile first.
+  String? _pendingName;
+
+  /// Profile creations in progress, so one account is never created twice.
+  final _ensuring = <String, Future<void>>{};
+
   Stream<User?> authStateChanges() => _auth.authStateChanges();
 
   User? get currentUser => _auth.currentUser;
@@ -25,10 +33,16 @@ class AuthRepository {
   }
 
   Future<void> register({required String name, required String email, required String password}) async {
-    final cred = await _auth.createUserWithEmailAndPassword(email: email.trim(), password: password);
-    final user = cred.user!;
+    _pendingName = name.trim();
+    final User user;
+    try {
+      final cred = await _auth.createUserWithEmailAndPassword(email: email.trim(), password: password);
+      user = cred.user!;
+      await ensureUserDocument(user);
+    } finally {
+      _pendingName = null;
+    }
     await user.updateDisplayName(name.trim());
-    await ensureUserDocument(user, displayName: name.trim());
     try {
       await user.sendEmailVerification();
     } catch (e) {
@@ -93,13 +107,20 @@ class AuthRepository {
   }
 
   /// Creates the `users/{uid}` profile document if it does not exist yet.
-  Future<void> ensureUserDocument(User user, {String? displayName}) async {
+  Future<void> ensureUserDocument(User user) =>
+      _ensuring[user.uid] ??= _createProfileIfMissing(user).whenComplete(() {
+        _ensuring.remove(user.uid);
+      });
+
+  Future<void> _createProfileIfMissing(User user) async {
     final ref = _db.collection('users').doc(user.uid);
     final snap = await ref.get();
     if (snap.exists) return;
 
     final name =
-        displayName ?? user.displayName ?? (user.email != null ? user.email!.split('@').first : 'EcoSwapper');
+        _pendingName ??
+        user.displayName ??
+        (user.email != null ? user.email!.split('@').first : 'EcoSwapper');
 
     final profile = UserModel(
       uid: user.uid,

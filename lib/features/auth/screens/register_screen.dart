@@ -36,13 +36,17 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     if (!_formKey.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
     setState(() => _loading = true);
+    // Signing up leaves this screen, so keep the app-wide messenger.
+    final messenger = ScaffoldMessenger.of(context);
     try {
       await ref
           .read(authRepositoryProvider)
           .register(name: _name.text, email: _email.text, password: _password.text);
-      if (mounted) {
-        showSnack(context, 'Welcome to EcoSwap! We sent you a verification email.');
-      }
+      showSnackOn(
+        messenger,
+        'Welcome to EcoSwap! We sent you a verification email.',
+        icon: Icons.waving_hand_rounded,
+      );
     } catch (e) {
       if (mounted) showError(context, e);
     } finally {

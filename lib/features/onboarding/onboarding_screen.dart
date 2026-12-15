@@ -66,7 +66,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [color.withValues(alpha: 0.10), theme.scaffoldBackgroundColor],
+            colors: [
+              Color.alphaBlend(color.withValues(alpha: 0.16), theme.scaffoldBackgroundColor),
+              theme.scaffoldBackgroundColor,
+            ],
             stops: const [0, 0.6],
           ),
         ),
