@@ -1,0 +1,12 @@
+.env
+.env.local
+.git
+.idea
+.vscode
+.dart_tool
+build
+android
+ios
+windows
+test
+*.log

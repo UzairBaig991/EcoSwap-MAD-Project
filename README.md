@@ -46,7 +46,7 @@ lib/
 
 ```bash
 flutter pub get
-flutter run -d chrome      # web
+flutter run -d chrome --dart-define-from-file=.env   # web (copy .env.example to .env first)
 flutter run                # connected Android device / emulator
 flutter test               # unit & widget tests
 ```

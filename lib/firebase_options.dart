@@ -1,15 +1,14 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
-/// Firebase configuration for project `ecoswap-cf004`.
+/// Firebase configuration for EcoSwap.
 ///
-/// Values come from `android/app/google-services.json` and
-/// `ios/Runner/GoogleService-Info.plist`.
-///
-/// NOTE (web): the Firebase project has no Web app registered yet, so the web
-/// build re-uses the Android app id. Auth and Firestore work with this, but
-/// for production register a Web app in the Firebase console
-/// (Project settings -> Your apps -> Add app -> Web) and paste its `appId` here.
+/// * Web: read from environment variables when the app is built. On Vercel they
+///   are set under Settings > Environment Variables; on a computer they come
+///   from the `.env` file (see `.env.example`):
+///   `flutter run -d chrome --dart-define-from-file=.env`
+/// * Android and iOS: the same values as `android/app/google-services.json` and
+///   `ios/Runner/GoogleService-Info.plist`.
 class DefaultFirebaseOptions {
   DefaultFirebaseOptions._();
 
@@ -36,14 +35,24 @@ class DefaultFirebaseOptions {
     }
   }
 
-  static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'AIzaSyD6TsigHDexQW9PjvDHFpRKV4xc3lbVK-Q',
-    appId: '1:892620643197:android:35de7701e6361e0892ca14',
-    messagingSenderId: _senderId,
-    projectId: _projectId,
-    authDomain: 'ecoswap-cf004.firebaseapp.com',
-    storageBucket: _storageBucket,
+  static const FirebaseOptions _web = FirebaseOptions(
+    apiKey: String.fromEnvironment('FIREBASE_API_KEY'),
+    appId: String.fromEnvironment('FIREBASE_APP_ID'),
+    messagingSenderId: String.fromEnvironment('FIREBASE_MESSAGING_SENDER_ID'),
+    projectId: String.fromEnvironment('FIREBASE_PROJECT_ID'),
+    authDomain: String.fromEnvironment('FIREBASE_AUTH_DOMAIN'),
+    storageBucket: String.fromEnvironment('FIREBASE_STORAGE_BUCKET'),
   );
+
+  static FirebaseOptions get web {
+    if (_web.apiKey.isEmpty || _web.appId.isEmpty || _web.projectId.isEmpty) {
+      throw StateError(
+        'The Firebase environment variables are missing. '
+        'Build with --dart-define-from-file=.env (see .env.example).',
+      );
+    }
+    return _web;
+  }
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyD6TsigHDexQW9PjvDHFpRKV4xc3lbVK-Q',

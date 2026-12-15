@@ -49,6 +49,8 @@ ios/.symlinks/
 
 # Environment
 .env
+.env.local
+.vercel
 # Note: google-services.json / GoogleService-Info.plist are committed on purpose.
 # They only identify the Firebase project; access is controlled by firestore.rules.
 
