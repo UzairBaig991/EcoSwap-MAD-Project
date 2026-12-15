@@ -15,8 +15,6 @@ class MainShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final unread = ref.watch(unreadTotalProvider);
-    // Keep the signed-in user's profile document alive (and created) app-wide.
-    ref.watch(currentUserProvider);
 
     // Tabs: 0 Explore, 1 Saved, [2 Post], 3 Chats, 4 Profile
     final branch = navigationShell.currentIndex;
@@ -51,11 +49,12 @@ class MainShell extends ConsumerWidget {
               label: 'Saved',
             ),
             NavigationDestination(
+              // Same height as the selection pill, so all labels line up.
               icon: Container(
-                padding: const EdgeInsets.all(8),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                 decoration: BoxDecoration(
                   gradient: AppColors.brandGradient,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(16),
                   boxShadow: [
                     BoxShadow(
                       color: AppColors.primary.withValues(alpha: 0.35),

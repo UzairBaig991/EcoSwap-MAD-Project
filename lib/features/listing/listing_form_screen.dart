@@ -33,6 +33,8 @@ class ListingFormScreen extends ConsumerStatefulWidget {
 
 class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _photosKey = GlobalKey();
+  final _categoryKey = GlobalKey();
   final _title = TextEditingController();
   final _description = TextEditingController();
   final _price = TextEditingController();
@@ -153,18 +155,32 @@ class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
     }
   }
 
+  /// Brings the part of the form that needs attention into view.
+  void _scrollTo(BuildContext? target) {
+    if (target == null) return;
+    Scrollable.ensureVisible(
+      target,
+      alignment: 0.15,
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
   Future<void> _submit() async {
     setState(() => _submitted = true);
-    final fieldsOk = _formKey.currentState!.validate();
+    final invalid = _formKey.currentState!.validateGranularly();
     if (_photos.isEmpty) {
+      _scrollTo(_photosKey.currentContext);
       showError(context, 'Add at least one photo so people can see your item.');
       return;
     }
-    if (!fieldsOk) {
+    if (invalid.isNotEmpty) {
+      _scrollTo(invalid.first.context);
       showError(context, 'Please check the highlighted fields.');
       return;
     }
     if (_category == null) {
+      _scrollTo(_categoryKey.currentContext);
       showError(context, 'Please choose a category.');
       return;
     }
@@ -261,202 +277,219 @@ class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
           key: _formKey,
           autovalidateMode: _submitted ? AutovalidateMode.onUserInteraction : AutovalidateMode.disabled,
           onChanged: () => setState(() {}),
-          child: Center(
+          child: Align(
+            alignment: Alignment.topCenter,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 680),
-              child: ListView(
+              // Not a lazy ListView: fields scrolled off screen must still be validated.
+              child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-                children: [
-                  _SectionLabel('Photos', trailing: '${_photos.length}/${AppConstants.maxListingImages}'),
-                  const SizedBox(height: 10),
-                  _PhotoStrip(
-                    photos: _photos,
-                    picking: _pickingPhotos,
-                    onAdd: _photos.length < AppConstants.maxListingImages ? _addPhotos : null,
-                    onRemove: (i) => setState(() => _photos.removeAt(i)),
-                    onMakeCover: (i) => setState(() => _photos.insert(0, _photos.removeAt(i))),
-                  ),
-                  if (_photos.length > 1) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      'Tap a photo to make it the cover.',
-                      style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _SectionLabel(
+                      'Photos',
+                      key: _photosKey,
+                      trailing: '${_photos.length}/${AppConstants.maxListingImages}',
                     ),
-                  ],
-                  if (_submitted && _photos.isEmpty) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      'Add at least one photo',
-                      style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
+                    const SizedBox(height: 10),
+                    _PhotoStrip(
+                      photos: _photos,
+                      picking: _pickingPhotos,
+                      onAdd: _photos.length < AppConstants.maxListingImages ? _addPhotos : null,
+                      onRemove: (i) => setState(() => _photos.removeAt(i)),
+                      onMakeCover: (i) => setState(() => _photos.insert(0, _photos.removeAt(i))),
                     ),
-                  ],
-                  const SizedBox(height: 24),
-                  const _SectionLabel('How do you want to share it?'),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      for (final t in AppConstants.listingTypes) ...[
-                        Expanded(
-                          child: _TypeOption(
-                            type: t,
-                            selected: _type == t,
-                            onTap: () => setState(() => _type = t),
-                          ),
-                        ),
-                        if (t != AppConstants.listingTypes.last) const SizedBox(width: 10),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-                  const _SectionLabel('Details'),
-                  const SizedBox(height: 10),
-                  TextFormField(
-                    controller: _title,
-                    maxLength: 60,
-                    textCapitalization: TextCapitalization.sentences,
-                    decoration: const InputDecoration(labelText: 'Title', hintText: 'e.g. Wooden bookshelf'),
-                    validator: (v) => (v == null || v.trim().length < 3) ? 'Please enter a title' : null,
-                  ),
-                  const SizedBox(height: 8),
-                  TextFormField(
-                    controller: _description,
-                    maxLines: 5,
-                    minLines: 3,
-                    maxLength: 800,
-                    textCapitalization: TextCapitalization.sentences,
-                    decoration: const InputDecoration(
-                      labelText: 'Description',
-                      hintText: 'Size, age, any defects, pickup times…',
-                      alignLabelWithHint: true,
-                    ),
-                  ),
-                  if (_type == AppConstants.typePaid) ...[
-                    const SizedBox(height: 8),
-                    TextFormField(
-                      controller: _price,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],
-                      decoration: const InputDecoration(
-                        labelText: 'Price',
-                        prefixIcon: Icon(Icons.attach_money_rounded),
+                    if (_photos.length > 1) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'Tap a photo to make it the cover.',
+                        style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                       ),
-                      validator: (v) {
-                        final p = double.tryParse(v?.trim() ?? '');
-                        if (p == null || p <= 0) return 'Please enter a price';
-                        return null;
-                      },
+                    ],
+                    if (_submitted && _photos.isEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'Add at least one photo',
+                        style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
+                      ),
+                    ],
+                    const SizedBox(height: 24),
+                    const _SectionLabel('How do you want to share it?'),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        for (final t in AppConstants.listingTypes) ...[
+                          Expanded(
+                            child: _TypeOption(
+                              type: t,
+                              selected: _type == t,
+                              onTap: () => setState(() => _type = t),
+                            ),
+                          ),
+                          if (t != AppConstants.listingTypes.last) const SizedBox(width: 10),
+                        ],
+                      ],
                     ),
-                  ],
-                  if (_type == AppConstants.typeSwap) ...[
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 24),
+                    const _SectionLabel('Details'),
+                    const SizedBox(height: 10),
                     TextFormField(
-                      controller: _swapFor,
-                      maxLength: 100,
+                      key: const ValueKey('title'),
+                      controller: _title,
+                      maxLength: 60,
                       textCapitalization: TextCapitalization.sentences,
                       decoration: const InputDecoration(
-                        labelText: 'What would you like in return?',
-                        hintText: 'e.g. Plants, books, or anything useful',
-                        prefixIcon: Icon(Icons.swap_horiz_rounded),
+                        labelText: 'Title',
+                        hintText: 'e.g. Wooden bookshelf',
+                      ),
+                      validator: (v) => (v == null || v.trim().length < 3) ? 'Please enter a title' : null,
+                    ),
+                    const SizedBox(height: 8),
+                    TextFormField(
+                      key: const ValueKey('description'),
+                      controller: _description,
+                      maxLines: 5,
+                      minLines: 3,
+                      maxLength: 800,
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: const InputDecoration(
+                        labelText: 'Description',
+                        hintText: 'Size, age, any defects, pickup times…',
+                        alignLabelWithHint: true,
                       ),
                     ),
-                  ],
-                  const SizedBox(height: 8),
-                  TextFormField(
-                    controller: _address,
-                    maxLength: 60,
-                    textCapitalization: TextCapitalization.words,
-                    decoration: const InputDecoration(
-                      labelText: 'Pickup area',
-                      hintText: 'Neighbourhood or city',
-                      prefixIcon: Icon(Icons.place_outlined),
-                    ),
-                    validator: (v) =>
-                        (v == null || v.trim().isEmpty) ? 'Let people know where to pick it up' : null,
-                  ),
-                  const SizedBox(height: 16),
-                  const _SectionLabel('Category'),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final c in AppConstants.categories)
-                        ChoiceChip(
-                          avatar: Icon(c.icon, size: 18),
-                          label: Text(c.name),
-                          selected: _category == c.name,
-                          onSelected: (_) {
-                            HapticFeedback.selectionClick();
-                            setState(() => _category = c.name);
-                          },
+                    if (_type == AppConstants.typePaid) ...[
+                      const SizedBox(height: 8),
+                      TextFormField(
+                        key: const ValueKey('price'),
+                        controller: _price,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],
+                        decoration: const InputDecoration(
+                          labelText: 'Price',
+                          prefixIcon: Icon(Icons.attach_money_rounded),
                         ),
+                        validator: (v) {
+                          final p = double.tryParse(v?.trim() ?? '');
+                          if (p == null || p <= 0) return 'Please enter a price';
+                          return null;
+                        },
+                      ),
                     ],
-                  ),
-                  if (_submitted && category == null) ...[
+                    if (_type == AppConstants.typeSwap) ...[
+                      const SizedBox(height: 8),
+                      TextFormField(
+                        key: const ValueKey('swapFor'),
+                        controller: _swapFor,
+                        maxLength: 100,
+                        textCapitalization: TextCapitalization.sentences,
+                        decoration: const InputDecoration(
+                          labelText: 'What would you like in return?',
+                          hintText: 'e.g. Plants, books, or anything useful',
+                          prefixIcon: Icon(Icons.swap_horiz_rounded),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 8),
-                    Text(
-                      'Please choose a category',
-                      style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
+                    TextFormField(
+                      key: const ValueKey('address'),
+                      controller: _address,
+                      maxLength: 60,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: const InputDecoration(
+                        labelText: 'Pickup area',
+                        hintText: 'Neighbourhood or city',
+                        prefixIcon: Icon(Icons.place_outlined),
+                      ),
+                      validator: (v) =>
+                          (v == null || v.trim().isEmpty) ? 'Let people know where to pick it up' : null,
                     ),
-                  ],
-                  AnimatedSize(
-                    duration: const Duration(milliseconds: 220),
-                    curve: Curves.easeOutCubic,
-                    child: category == null
-                        ? const SizedBox(width: double.infinity)
-                        : Container(
-                            width: double.infinity,
-                            margin: const EdgeInsets.only(top: 12),
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: theme.colorScheme.primaryContainer,
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(Icons.eco_rounded, color: theme.colorScheme.primary),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    'Reusing ${category.name.toLowerCase()} saves about '
-                                    '${Fmt.co2(category.co2Kg)} CO₂. Nice!',
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      color: theme.colorScheme.onPrimaryContainer,
-                                      fontWeight: FontWeight.w600,
+                    const SizedBox(height: 16),
+                    _SectionLabel('Category', key: _categoryKey),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final c in AppConstants.categories)
+                          ChoiceChip(
+                            avatar: Icon(c.icon, size: 18),
+                            label: Text(c.name),
+                            selected: _category == c.name,
+                            onSelected: (_) {
+                              HapticFeedback.selectionClick();
+                              setState(() => _category = c.name);
+                            },
+                          ),
+                      ],
+                    ),
+                    if (_submitted && category == null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        'Please choose a category',
+                        style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
+                      ),
+                    ],
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      child: category == null
+                          ? const SizedBox(width: double.infinity)
+                          : Container(
+                              width: double.infinity,
+                              margin: const EdgeInsets.only(top: 12),
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.primaryContainer,
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(Icons.eco_rounded, color: theme.colorScheme.primary),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      'Reusing ${category.name.toLowerCase()} saves about '
+                                      '${Fmt.co2(category.co2Kg)} CO₂. Nice!',
+                                      style: theme.textTheme.bodyMedium?.copyWith(
+                                        color: theme.colorScheme.onPrimaryContainer,
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
-                          ),
-                  ),
-                  const SizedBox(height: 24),
-                  const _SectionLabel('Condition'),
-                  const SizedBox(height: 10),
-                  SegmentedButton<String>(
-                    segments: [
-                      for (final c in AppConstants.conditions) ButtonSegment(value: c, label: Text(c)),
-                    ],
-                    selected: {_condition},
-                    showSelectedIcon: false,
-                    onSelectionChanged: (s) => setState(() => _condition = s.first),
-                  ),
-                  const SizedBox(height: 32),
-                  LoadingButton(
-                    label: _isEdit ? 'Save changes' : 'Post item',
-                    icon: _isEdit ? Icons.check_rounded : Icons.publish_rounded,
-                    loading: _saving,
-                    onPressed: _submit,
-                  ),
-                  if (!_isEdit) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      'By posting you agree to meet in safe, public places and to describe items honestly.',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                     ),
+                    const SizedBox(height: 24),
+                    const _SectionLabel('Condition'),
+                    const SizedBox(height: 10),
+                    SegmentedButton<String>(
+                      segments: [
+                        for (final c in AppConstants.conditions) ButtonSegment(value: c, label: Text(c)),
+                      ],
+                      selected: {_condition},
+                      showSelectedIcon: false,
+                      onSelectionChanged: (s) => setState(() => _condition = s.first),
+                    ),
+                    const SizedBox(height: 32),
+                    LoadingButton(
+                      label: _isEdit ? 'Save changes' : 'Post item',
+                      icon: _isEdit ? Icons.check_rounded : Icons.publish_rounded,
+                      loading: _saving,
+                      onPressed: _submit,
+                    ),
+                    if (!_isEdit) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        'By posting you agree to meet in safe, public places and to describe items honestly.',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -469,7 +502,7 @@ class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
 class _SectionLabel extends StatelessWidget {
   final String text;
   final String? trailing;
-  const _SectionLabel(this.text, {this.trailing});
+  const _SectionLabel(this.text, {super.key, this.trailing});
 
   @override
   Widget build(BuildContext context) {

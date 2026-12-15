@@ -39,7 +39,11 @@ class HomeFilter {
 
 class HomeFilterNotifier extends Notifier<HomeFilter> {
   @override
-  HomeFilter build() => const HomeFilter();
+  HomeFilter build() {
+    // Start fresh when a different person signs in.
+    ref.watch(currentUidProvider);
+    return const HomeFilter();
+  }
 
   void setQuery(String q) => state = state.copyWith(query: q.trim());
   void setCategory(String? c) => state = state.copyWith(category: () => c);

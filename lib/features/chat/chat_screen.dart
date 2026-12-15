@@ -51,7 +51,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   Future<void> _send(ChatModel chat, [String? preset]) async {
     final text = (preset ?? _input.text).trim();
     final me = ref.read(currentUserProvider).value;
-    if (text.isEmpty || me == null) return;
+    if (text.isEmpty) return;
+    if (me == null) {
+      showError(context, 'Your profile is still loading. Please try again in a moment.');
+      return;
+    }
 
     // The message appears instantly (Firestore writes locally first), so the
     // composer is cleared straight away instead of waiting for the server.

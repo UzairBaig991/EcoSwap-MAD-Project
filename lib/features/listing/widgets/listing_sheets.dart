@@ -217,7 +217,10 @@ class _ReviewSheetState extends ConsumerState<_ReviewSheet> {
 
   Future<void> _submit() async {
     final me = ref.read(currentUserProvider).value;
-    if (me == null) return;
+    if (me == null) {
+      showError(context, 'Your profile is still loading. Please try again in a moment.');
+      return;
+    }
     setState(() => _loading = true);
     try {
       await ref

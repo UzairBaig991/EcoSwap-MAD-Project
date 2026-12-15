@@ -86,6 +86,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         ),
                       ),
                       Pressable(
+                        excludeChildSemantics: true,
                         semanticLabel: 'Open your profile',
                         onTap: () => context.go('/profile'),
                         child: UserAvatar(
@@ -130,6 +131,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             suffixIcon: filter.query.isEmpty
                                 ? null
                                 : IconButton(
+                                    tooltip: 'Clear search',
                                     icon: const Icon(Icons.close_rounded),
                                     onPressed: () {
                                       _search.clear();
@@ -412,6 +414,7 @@ class _CategoryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Pressable(
+      excludeChildSemantics: true,
       semanticLabel: '$label category${selected ? ', selected' : ''}',
       onTap: onTap,
       child: SizedBox(

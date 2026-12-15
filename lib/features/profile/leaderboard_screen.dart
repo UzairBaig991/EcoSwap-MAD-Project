@@ -230,6 +230,7 @@ class _PodiumSpot extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return Pressable(
+      excludeChildSemantics: true,
       semanticLabel: 'Rank $rank, ${user.displayName}, ${user.ecoScore} points',
       onTap: () => isMe ? context.go('/profile') : context.push('/user/${user.uid}'),
       child: Padding(

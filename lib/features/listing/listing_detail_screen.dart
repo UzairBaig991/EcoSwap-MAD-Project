@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -35,7 +37,10 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
 
   Future<void> _message(ListingModel listing) async {
     final me = ref.read(currentUserProvider).value;
-    if (me == null) return;
+    if (me == null) {
+      showError(context, 'Your profile is still loading. Please try again in a moment.');
+      return;
+    }
     setState(() => _openingChat = true);
     try {
       final chatId = await ref.read(chatRepositoryProvider).openChat(listing: listing, me: me);
@@ -56,6 +61,19 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
     } catch (e) {
       if (mounted) showError(context, e);
     }
+  }
+
+  PopupMenuItem<String> _menuItem(String value, IconData icon, String label, {Color? color}) {
+    return PopupMenuItem(
+      value: value,
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: color),
+          const SizedBox(width: 12),
+          Text(label, style: color == null ? null : TextStyle(color: color)),
+        ],
+      ),
+    );
   }
 
   Future<void> _delete(ListingModel listing) async {
@@ -127,12 +145,12 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
                           }
                         },
                         itemBuilder: (_) => [
-                          const PopupMenuItem(value: 'edit', child: Text('Edit')),
+                          _menuItem('edit', Icons.edit_outlined, 'Edit'),
                           if (listing.isActive)
-                            const PopupMenuItem(value: 'reserve', child: Text('Mark as reserved')),
+                            _menuItem('reserve', Icons.schedule_rounded, 'Mark as reserved'),
                           if (listing.isReserved)
-                            const PopupMenuItem(value: 'activate', child: Text('Mark as available')),
-                          const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                            _menuItem('activate', Icons.check_circle_outline_rounded, 'Mark as available'),
+                          _menuItem('delete', Icons.delete_outline_rounded, 'Delete', color: AppColors.error),
                         ],
                       ),
                     ),
@@ -198,7 +216,9 @@ class _ImageHeaderState extends State<_ImageHeader> {
   @override
   Widget build(BuildContext context) {
     final images = widget.listing.images;
-    final height = (MediaQuery.sizeOf(context).width * 0.85).clamp(280.0, 460.0);
+    final screen = MediaQuery.sizeOf(context);
+    // Never cover more than about half of a short or landscape screen.
+    final height = math.max(160.0, math.min((screen.width * 0.85).clamp(280.0, 460.0), screen.height * 0.5));
 
     return SliverAppBar(
       expandedHeight: height,
@@ -220,8 +240,13 @@ class _ImageHeaderState extends State<_ImageHeader> {
                 controller: _controller,
                 itemCount: images.length,
                 onPageChanged: (i) => setState(() => _page = i),
-                itemBuilder: (_, i) =>
-                    GestureDetector(onTap: () => _openViewer(images, i), child: AppImage(images[i])),
+                itemBuilder: (_, i) => Semantics(
+                  label: 'Photo ${i + 1} of ${images.length}, tap to zoom',
+                  button: true,
+                  excludeSemantics: true,
+                  onTap: () => _openViewer(images, i),
+                  child: GestureDetector(onTap: () => _openViewer(images, i), child: AppImage(images[i])),
+                ),
               ),
             // Darken the top so the back and menu buttons stay visible.
             const IgnorePointer(
