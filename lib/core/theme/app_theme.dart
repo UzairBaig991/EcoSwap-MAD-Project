@@ -1,11 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import 'app_colors.dart';
 
 class AppTheme {
   AppTheme._();
+
+  static const String fontFamily = 'PlusJakartaSans';
 
   static ThemeData get light => _build(Brightness.light);
   static ThemeData get dark => _build(Brightness.dark);
@@ -40,19 +41,33 @@ class AppTheme {
       error: AppColors.error,
     );
 
-    final baseText = GoogleFonts.plusJakartaSansTextTheme(
-      ThemeData(brightness: brightness).textTheme,
-    ).apply(bodyColor: text, displayColor: text);
+    // Every size is set here, because component themes below (app bar, buttons,
+    // tabs) use these styles directly and would otherwise fall back to 14 px.
+    TextStyle style(double size, FontWeight weight, {double height = 1.3, double spacing = 0}) => TextStyle(
+      fontFamily: fontFamily,
+      fontSize: size,
+      fontWeight: weight,
+      height: height,
+      letterSpacing: spacing,
+      color: text,
+    );
 
-    final textTheme = baseText.copyWith(
-      headlineLarge: baseText.headlineLarge?.copyWith(fontWeight: FontWeight.w800),
-      headlineMedium: baseText.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
-      headlineSmall: baseText.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
-      titleLarge: baseText.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-      titleMedium: baseText.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-      titleSmall: baseText.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-      labelLarge: baseText.labelLarge?.copyWith(fontWeight: FontWeight.w700),
-      bodyMedium: baseText.bodyMedium?.copyWith(height: 1.45),
+    final textTheme = TextTheme(
+      displayLarge: style(48, FontWeight.w800, height: 1.15, spacing: -1),
+      displayMedium: style(40, FontWeight.w800, height: 1.15, spacing: -0.8),
+      displaySmall: style(34, FontWeight.w800, height: 1.2, spacing: -0.6),
+      headlineLarge: style(30, FontWeight.w800, height: 1.2, spacing: -0.6),
+      headlineMedium: style(27, FontWeight.w800, height: 1.2, spacing: -0.5),
+      headlineSmall: style(23, FontWeight.w800, height: 1.25, spacing: -0.4),
+      titleLarge: style(20, FontWeight.w800, spacing: -0.3),
+      titleMedium: style(16.5, FontWeight.w700, spacing: -0.2),
+      titleSmall: style(14.5, FontWeight.w700, spacing: -0.1),
+      bodyLarge: style(15.5, FontWeight.w400, height: 1.5),
+      bodyMedium: style(14, FontWeight.w400, height: 1.45),
+      bodySmall: style(12.5, FontWeight.w500, height: 1.4),
+      labelLarge: style(14, FontWeight.w700),
+      labelMedium: style(12.5, FontWeight.w600),
+      labelSmall: style(11.5, FontWeight.w600),
     );
 
     final radius = BorderRadius.circular(14);
@@ -60,6 +75,7 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
+      fontFamily: fontFamily,
       colorScheme: scheme,
       scaffoldBackgroundColor: background,
       textTheme: textTheme,
@@ -182,6 +198,17 @@ class AppTheme {
         backgroundColor: surface,
         showDragHandle: true,
         shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 6,
+        shadowColor: Colors.black.withValues(alpha: 0.35),
+        position: PopupMenuPosition.under,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: border),
+        ),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: surface,

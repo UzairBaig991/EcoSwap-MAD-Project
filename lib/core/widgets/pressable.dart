@@ -9,6 +9,9 @@ class Pressable extends StatefulWidget {
   final double pressedScale;
   final String? semanticLabel;
 
+  /// Read only [semanticLabel] and not the text inside as well.
+  final bool excludeChildSemantics;
+
   const Pressable({
     super.key,
     required this.child,
@@ -16,6 +19,7 @@ class Pressable extends StatefulWidget {
     this.onLongPress,
     this.pressedScale = 0.96,
     this.semanticLabel,
+    this.excludeChildSemantics = false,
   });
 
   @override
@@ -51,7 +55,7 @@ class _PressableState extends State<Pressable> {
           scale: _down ? widget.pressedScale : 1,
           duration: const Duration(milliseconds: 120),
           curve: Curves.easeOut,
-          child: widget.child,
+          child: ExcludeSemantics(excluding: widget.excludeChildSemantics, child: widget.child),
         ),
       ),
     );

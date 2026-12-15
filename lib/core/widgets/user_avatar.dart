@@ -31,26 +31,35 @@ class UserAvatar extends StatelessWidget {
     ];
     // A stable hash, so a person keeps the same colour on every device.
     final hash = name.codeUnits.fold<int>(0, (h, c) => (h * 31 + c) & 0x7fffffff);
-    final color = palette[hash % palette.length];
+    final base = palette[hash % palette.length];
+    // Lighter initials on a stronger tint keep them readable in dark mode.
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final color = isDark ? Color.lerp(base, Colors.white, 0.45)! : base;
 
-    final avatar = Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: color.withValues(alpha: 0.15),
-        image: image != null ? DecorationImage(image: image, fit: BoxFit.cover) : null,
+    // Decorative: the person's name is always written or announced beside it.
+    final avatar = ExcludeSemantics(
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: Color.alphaBlend(
+            base.withValues(alpha: isDark ? 0.35 : 0.15),
+            Theme.of(context).colorScheme.surface,
+          ),
+          image: image != null ? DecorationImage(image: image, fit: BoxFit.cover) : null,
+        ),
+        alignment: Alignment.center,
+        child: image == null
+            ? Text(
+                Fmt.initials(name),
+                style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: size * 0.38),
+              )
+            : null,
       ),
-      alignment: Alignment.center,
-      child: image == null
-          ? Text(
-              Fmt.initials(name),
-              style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: size * 0.38),
-            )
-          : null,
     );
 
-    if (!ring) return Semantics(label: 'Photo of $name', image: true, child: avatar);
+    if (!ring) return avatar;
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.white),

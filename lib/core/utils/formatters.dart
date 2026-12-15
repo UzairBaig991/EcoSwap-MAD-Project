@@ -13,7 +13,8 @@ class Fmt {
   static String co2(double kg) {
     if (kg >= 1000) return '${(kg / 1000).toStringAsFixed(1)} t';
     if (kg >= 100) return '${kg.toStringAsFixed(0)} kg';
-    return '${kg.toStringAsFixed(1)} kg';
+    final rounded = kg.toStringAsFixed(1);
+    return '${rounded.endsWith('.0') ? kg.toStringAsFixed(0) : rounded} kg';
   }
 
   static String compact(num value) => NumberFormat.compact().format(value);

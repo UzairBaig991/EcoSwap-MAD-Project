@@ -2,8 +2,15 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_exception.dart';
 
-void showSnack(BuildContext context, String message, {IconData icon = Icons.check_circle_rounded}) {
-  final messenger = ScaffoldMessenger.of(context);
+void showSnack(BuildContext context, String message, {IconData icon = Icons.check_circle_rounded}) =>
+    showSnackOn(ScaffoldMessenger.of(context), message, icon: icon);
+
+/// Like [showSnack], for when the screen may be gone by the time it is shown.
+void showSnackOn(
+  ScaffoldMessengerState messenger,
+  String message, {
+  IconData icon = Icons.check_circle_rounded,
+}) {
   messenger.hideCurrentSnackBar();
   messenger.showSnackBar(
     SnackBar(
@@ -83,34 +90,32 @@ class LoadingButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final child = loading
-        ? SizedBox(
-            key: const ValueKey('loading'),
-            width: 22,
-            height: 22,
-            child: CircularProgressIndicator(strokeWidth: 2.4, color: scheme.onPrimary),
-          )
-        : Row(
-            key: const ValueKey('label'),
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (icon != null) ...[Icon(icon, size: 20), const SizedBox(width: 8)],
-              Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
-            ],
-          );
-    return Semantics(
-      label: loading ? 'Please wait' : null,
-      child: FilledButton(
-        // Keep the brand colour while busy so the spinner stays visible.
-        style: loading
-            ? FilledButton.styleFrom(
-                disabledBackgroundColor: scheme.primary.withValues(alpha: 0.85),
-                disabledForegroundColor: scheme.onPrimary,
-              )
-            : null,
-        onPressed: loading ? null : onPressed,
-        child: AnimatedSwitcher(duration: const Duration(milliseconds: 180), child: child),
-      ),
+    return FilledButton(
+      // Keep the brand colour while busy so the spinner stays visible.
+      style: loading
+          ? FilledButton.styleFrom(
+              disabledBackgroundColor: scheme.primary.withValues(alpha: 0.85),
+              disabledForegroundColor: scheme.onPrimary,
+            )
+          : null,
+      onPressed: loading ? null : onPressed,
+      child: loading
+          ? SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.4,
+                color: scheme.onPrimary,
+                semanticsLabel: 'Please wait',
+              ),
+            )
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[Icon(icon, size: 20), const SizedBox(width: 8)],
+                Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+              ],
+            ),
     );
   }
 }

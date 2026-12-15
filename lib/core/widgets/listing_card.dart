@@ -58,22 +58,6 @@ class ListingCard extends ConsumerWidget {
                   fit: StackFit.expand,
                   children: [
                     AppImage(listing.coverImage, cacheWidth: 500, placeholderIcon: category.icon),
-                    // Soft gradient so the badges stay readable on bright photos.
-                    const DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Color(0x33000000),
-                            Color(0x00000000),
-                            Color(0x00000000),
-                            Color(0x40000000),
-                          ],
-                          stops: [0, 0.3, 0.7, 1],
-                        ),
-                      ),
-                    ),
                     if (listing.isCompleted || listing.isReserved)
                       Container(color: Colors.black.withValues(alpha: 0.25)),
                     Positioned(
